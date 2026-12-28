@@ -1,0 +1,44 @@
+using System.IO;
+using System.Windows;
+using Microsoft.Win32;
+
+namespace AttendanceIsland;
+
+public partial class App : Application
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "AttendanceIsland";
+    static Mutex? instance;
+
+    void OnStartup(object sender, StartupEventArgs e)
+    {
+        // Options: --autostart (enable start with Windows), --data <folder> (separate data, used for testing),
+        // --play <n> (open with cat scene n)
+        int i = Array.IndexOf(e.Args, "--data");
+        bool custom = i >= 0 && i + 1 < e.Args.Length;
+        string data = Path.GetFullPath(custom ? e.Args[i + 1] : Path.Combine(AppContext.BaseDirectory, "..", "data"));
+        if (e.Args.Contains("--autostart")) Autostart = true;
+
+        instance = new Mutex(true, "AttendanceIsland" + (custom ? data.Replace('\\', '/') : ""), out bool first);
+        if (!first) { Shutdown(); return; }
+        var window = new MainWindow(new Store(data));
+        window.Show();
+        int play = Array.IndexOf(e.Args, "--play");
+        if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene)) window.PlayScene(scene);
+    }
+
+    public static bool Autostart
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(RunName) is not null;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (value) key.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+            else key.DeleteValue(RunName, throwOnMissingValue: false);
+        }
+    }
+}

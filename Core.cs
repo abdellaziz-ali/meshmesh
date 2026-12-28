@@ -1,0 +1,237 @@
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Security;
+using System.Text;
+using System.Text.Json;
+
+namespace AttendanceIsland;
+
+public record Session(DateTime Start, DateTime End);
+public record DaySummary(DateTime Date, DateTime First, DateTime Last, TimeSpan Worked);
+
+/// <summary>User-editable options (data/settings.json).</summary>
+public class Settings
+{
+    public string EmployeeName { get; set; } = "";
+    public string Qid { get; set; } = "";
+    public DayOfWeek[] WorkDays { get; set; } =
+        [DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday];
+    public TimeSpan RemindFrom { get; set; } = new(6, 0, 0);
+    public TimeSpan RemindUntil { get; set; } = new(16, 0, 0);
+    public int RemindAfterMinutes { get; set; } = 2;
+}
+
+/// <summary>Everything the widget must remember across restarts (data/state.json).</summary>
+public class State
+{
+    public DateTime? ActiveStart { get; set; }
+    public DateTime? LastActivity { get; set; }
+    public DateTime? FirstSeen { get; set; }
+    public DateTime? DismissedOn { get; set; }
+    public bool ShowPet { get; set; } = true;
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+    public List<Session> Sessions { get; set; } = [];
+}
+
+public class Attendance(State state, Settings settings)
+{
+    // A shift still open after this long means "finish" was forgotten.
+    static readonly TimeSpan StaleAfter = TimeSpan.FromHours(16);
+
+    public State State => state;
+
+    /// <summary>Record that the user is at the computer. Returns true when the state changed.</summary>
+    public bool Seen(DateTime now)
+    {
+        if (state.ActiveStart is { } start)
+        {
+            // Once stale, freeze the last activity: it is the suggested finish time.
+            if (now - start > StaleAfter) return false;
+            if (state.LastActivity is { } last && now - last < TimeSpan.FromMinutes(1)) return false;
+            state.LastActivity = now;
+            return true;
+        }
+        if (now.TimeOfDay < settings.RemindFrom || state.FirstSeen?.Date == now.Date) return false;
+        state.FirstSeen = now;
+        return true;
+    }
+
+    public bool ReminderDue(DateTime now) =>
+        state.ActiveStart is null
+        && settings.WorkDays.Contains(now.DayOfWeek)
+        && now.TimeOfDay < settings.RemindUntil
+        && state.DismissedOn?.Date != now.Date
+        && state.FirstSeen is { } seen && seen.Date == now.Date
+        && now - seen >= TimeSpan.FromMinutes(settings.RemindAfterMinutes)
+        && !state.Sessions.Any(s => s.Start.Date == now.Date);
+
+    public bool ForgotToFinish(DateTime now) =>
+        state.ActiveStart is { } start && start.Date < now.Date && now - start > StaleAfter;
+
+    public DateTime SuggestedFinish()
+    {
+        var start = state.ActiveStart!.Value;
+        return state.LastActivity is { } last && last > start ? last : start;
+    }
+
+    public void Begin(DateTime at)
+    {
+        state.ActiveStart = at;
+        state.LastActivity = at;
+    }
+
+    public void MoveStart(int minutes, DateTime now) =>
+        state.ActiveStart = Clamp(state.ActiveStart!.Value.AddMinutes(minutes), state.ActiveStart.Value.Date, now);
+
+    public Session Finish(DateTime at)
+    {
+        var session = new Session(state.ActiveStart!.Value, at);
+        state.Sessions.Add(session);
+        state.ActiveStart = null;
+        return session;
+    }
+
+    /// <summary>Undo an accidental finish: the last shift keeps counting from its original start.</summary>
+    public void Resume(Session session)
+    {
+        state.Sessions.Remove(session);
+        state.ActiveStart = session.Start;
+        state.LastActivity = session.End;
+    }
+
+    public void DismissToday(DateTime now) => state.DismissedOn = now.Date;
+
+    public List<DaySummary> Days() => state.Sessions
+        .GroupBy(s => s.Start.Date)
+        .OrderBy(g => g.Key)
+        .Select(g => new DaySummary(g.Key, g.Min(s => s.Start), g.Max(s => s.End),
+            TimeSpan.FromTicks(g.Sum(s => (s.End - s.Start).Ticks))))
+        .ToList();
+
+    public static DateTime Clamp(DateTime value, DateTime min, DateTime max) =>
+        value < min ? min : value > max ? max : value;
+}
+
+public static class Text
+{
+    static readonly string[] DayNames = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+    public static string DayName(DateTime d) => DayNames[(int)d.DayOfWeek];
+    public static string Clock(DateTime d) => d.ToString("HH:mm", CultureInfo.InvariantCulture);
+    public static string Date(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static string Timer(TimeSpan t)
+    {
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)t.TotalHours:00}:{t.Minutes:00}:{t.Seconds:00}");
+    }
+
+    public static string Duration(TimeSpan t)
+    {
+        int total = Math.Max(0, (int)t.TotalMinutes), h = total / 60, m = total % 60;
+        var hours = Count(h, "ساعة", "ساعتين", "ساعات");
+        var minutes = Count(m, "دقيقة", "دقيقتين", "دقايق");
+        if (h == 0) return m == 0 ? "أقل من دقيقة" : minutes;
+        return m == 0 ? hours : $"{hours} و{minutes}";
+    }
+
+    static string Count(int n, string one, string two, string few) => n switch
+    {
+        1 => one,
+        2 => two,
+        >= 3 and <= 10 => $"{n} {few}",
+        _ => $"{n} {one}",
+    };
+}
+
+public class Store(string folder)
+{
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    string StatePath => Path.Combine(folder, "state.json");
+    public string SettingsPath => Path.Combine(folder, "settings.json");
+
+    public State LoadState() => Load<State>(StatePath);
+
+    public Settings LoadSettings()
+    {
+        var settings = Load<Settings>(SettingsPath);
+        if (!File.Exists(SettingsPath)) Save(SettingsPath, settings);
+        return settings;
+    }
+
+    public void SaveState(State state) => Save(StatePath, state);
+
+    static T Load<T>(string path) where T : new()
+    {
+        if (!File.Exists(path)) return new T();
+        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? new T(); }
+        catch (JsonException)
+        {
+            // Never overwrite a damaged log: set it aside so it can be repaired.
+            File.Move(path, $"{path}.damaged-{DateTime.Now:yyyyMMddHHmmss}");
+            return new T();
+        }
+    }
+
+    // Write beside the file, then swap, so a power cut cannot leave half a log.
+    void Save<T>(string path, T value)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Json));
+        File.Move(path + ".tmp", path, overwrite: true);
+    }
+}
+
+/// <summary>Writes one row per day: name, QID, date, first punch, last punch.</summary>
+public static class Excel
+{
+    public static void Write(string path, IEnumerable<DaySummary> days, Settings who)
+    {
+        var rows = new StringBuilder();
+        rows.Append("<row r=\"1\">");
+        foreach (var (col, title) in new[] { ("A", "Employee Name"), ("B", "QID"), ("C", "Date"), ("D", "First Punch"), ("E", "Last Punch") })
+            rows.Append(Str(col + "1", title, 3));
+        rows.Append("</row>");
+        int r = 1;
+        foreach (var d in days)
+        {
+            r++;
+            rows.Append($"<row r=\"{r}\">").Append(Str($"A{r}", who.EmployeeName, 0)).Append(Str($"B{r}", who.Qid, 0))
+                .Append(Num($"C{r}", d.Date.ToOADate(), 1)).Append(Num($"D{r}", d.First.TimeOfDay.TotalDays, 2))
+                .Append(Num($"E{r}", d.Last.TimeOfDay.TotalDays, 2)).Append("</row>");
+        }
+
+        const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        const string rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string pkg = "http://schemas.openxmlformats.org/package/2006";
+        const string ct = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+        using var file = File.Create(path);
+        using var zip = new ZipArchive(file, ZipArchiveMode.Create);
+        Add(zip, "[Content_Types].xml", $"<Types xmlns=\"{pkg}/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"{ct}.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"{ct}.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"{ct}.styles+xml\"/></Types>");
+        Add(zip, "_rels/.rels", $"<Relationships xmlns=\"{pkg}/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+        Add(zip, "xl/workbook.xml", $"<workbook xmlns=\"{main}\" xmlns:r=\"{rel}\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        Add(zip, "xl/_rels/workbook.xml.rels", $"<Relationships xmlns=\"{pkg}/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"{rel}/styles\" Target=\"styles.xml\"/></Relationships>");
+        Add(zip, "xl/styles.xml", $"<styleSheet xmlns=\"{main}\"><numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"yyyy\\-mm\\-dd\"/><numFmt numFmtId=\"165\" formatCode=\"h:mm:ss\"/></numFmts><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"4\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
+        Add(zip, "xl/worksheets/sheet1.xml", $"<worksheet xmlns=\"{main}\"><cols><col min=\"1\" max=\"1\" width=\"36\" customWidth=\"1\"/><col min=\"2\" max=\"5\" width=\"16\" customWidth=\"1\"/></cols><sheetData>{rows}</sheetData></worksheet>");
+    }
+
+    static string Str(string cell, string text, int style) =>
+        $"<c r=\"{cell}\" s=\"{style}\" t=\"inlineStr\"><is><t>{SecurityElement.Escape(text)}</t></is></c>";
+
+    static string Num(string cell, double value, int style) =>
+        $"<c r=\"{cell}\" s=\"{style}\"><v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>";
+
+    static void Add(ZipArchive zip, string name, string xml)
+    {
+        using var w = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+        w.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + xml);
+    }
+}
