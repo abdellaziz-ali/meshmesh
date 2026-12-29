@@ -279,7 +279,7 @@ public partial class World
                 for (int i = 0; i < mates.Count; i++)
                 {
                     string name = string.IsNullOrWhiteSpace(mates[i].Name) ? WidgetConfig.NameFor(pets.Count) : mates[i].Name.Trim();
-                    pets.Add(new Pet(this, new Animal(mates[i].Species, pets.Count, name) { At = spot }, spot, i, mates.Count));
+                    pets.Add(new Pet(this, new Animal(mates[i].Species, spot.Island.Config.Id - 1 + i, name) { At = spot }, spot, i, mates.Count));
                 }
             foreach (var p in pets) p.Animal.X = p.Lane;
         }
