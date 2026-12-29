@@ -122,6 +122,12 @@ File.WriteAllText(Path.Combine(dir, "state.json"), """{ "ShowPet": true, "Sessio
 Check("older file gets the new defaults", ScreenMode.Each, store.LoadState().Screens);
 File.WriteAllText(Path.Combine(dir, "state.json"), "{ broken");
 Check("damaged file starts empty", 0, store.LoadState().Sessions.Count);
+string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
+Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));
+Check("nothing left by the write test", 0, Directory.GetFiles(Path.Combine(place, "AttendanceIsland data")).Length);
+File.WriteAllText(Path.Combine(dir, "locked"), "");
+Check("no write access: the user's folder", own, Store.Folder(Path.Combine(dir, "locked"), own));
+Check("app folder keeps its data folder", Path.Combine(dir, "data"), Store.Folder(Path.Combine(dir, "app"), own));
 Check("damaged file is kept", 1, Directory.GetFiles(dir, "*.damaged-*").Length);
 Directory.Delete(dir, true);
 if (args.Length > 0) Excel.Write(args[0], a.Days(), new Settings { EmployeeName = "Test <A&B>", Qid = "000" });

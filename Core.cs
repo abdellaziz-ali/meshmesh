@@ -264,6 +264,24 @@ public class Store(string folder)
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    /// <summary>
+    /// Where the data lives: beside the program, so both can be moved together, or in the user's own folder when
+    /// the program is somewhere that cannot be written to. A build in "app" keeps using the "data" folder next to it.
+    /// </summary>
+    public static string Folder(string program, string own)
+    {
+        program = Path.TrimEndingDirectorySeparator(Path.GetFullPath(program));
+        if (Path.GetFileName(program) == "app") return Path.GetFullPath(Path.Combine(program, "..", "data"));
+        string beside = Path.Combine(program, "AttendanceIsland data");
+        try
+        {
+            Directory.CreateDirectory(beside);
+            using (File.Create(Path.Combine(beside, ".write-test"), 1, FileOptions.DeleteOnClose)) { }
+            return beside;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return own; }
+    }
+
     string StatePath => Path.Combine(folder, "state.json");
     public string SettingsPath => Path.Combine(folder, "settings.json");
 

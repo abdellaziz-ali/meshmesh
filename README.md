@@ -22,9 +22,18 @@ It waits while you are away or while a full-screen program or presentation is ru
 - Across the screens: hopping over platforms, web swinging, visits, gifts, tennis, and a snowball war (cats have seven lives, everyone else five).
 - Click an animal to play. Hide them all from the right-click menu.
 
-Data stays in `data/` (not committed): `state.json` is the log and choices, `settings.json` holds the name and QID for export, work days and reminder hours.
+## Run it without installing
+
+`AttendanceIsland.exe` from the portable build is one file with everything inside. Copy it anywhere, even a USB stick, and double-click: no .NET, no installer, no administrator rights. It needs 64-bit Windows 10 or 11. The file is not signed, so Windows may warn the first time if it was downloaded.
+
+Its data goes in `AttendanceIsland data` beside it, or in `%LOCALAPPDATA%\AttendanceIsland` if that place cannot be written to. It starts with Windows only if you choose that in the right-click menu.
+
+## Build
+
+Data of a build in `app/` stays in `data/` (not committed): `state.json` is the log and choices, `settings.json` holds the name and QID for export, work days and reminder hours.
 
 Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
+Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
 Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n, `--party Fireworks` or `--party Explosion` celebrates at once.

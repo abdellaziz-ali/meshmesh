@@ -7,6 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <EnableDefaultItems>true</EnableDefaultItems>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;app/**;data/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;app/**;portable/**;data/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

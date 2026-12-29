@@ -16,7 +16,8 @@ public partial class App : Application
         // --play <n> (open with cat scene n), --party <Fireworks|Explosion> (celebrate at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
-        string data = Path.GetFullPath(custom ? e.Args[i + 1] : Path.Combine(AppContext.BaseDirectory, "..", "data"));
+        string data = custom ? Path.GetFullPath(e.Args[i + 1]) : Store.Folder(AppContext.BaseDirectory,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AttendanceIsland"));
         if (e.Args.Contains("--autostart")) Autostart = true;
 
         instance = new Mutex(true, "AttendanceIsland" + (custom ? data.Replace('\\', '/') : ""), out bool first);
