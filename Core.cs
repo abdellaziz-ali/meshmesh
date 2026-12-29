@@ -22,6 +22,65 @@ public class Settings
     public int RemindAfterMinutes { get; set; } = 2;
 }
 
+/// <summary>One: island only. Roam: one animal visits every screen. Each: an animal lives on every screen.</summary>
+public enum ScreenMode { One, Roam, Each }
+
+public enum Species { Cat, Dog, Squirrel, Mouse, Rabbit, Fox, Panda }
+
+/// <summary>What the island is used for. Reminders ring whichever one is chosen.</summary>
+public enum Tool { Attendance, Focus, Reminders }
+
+public enum Repeat { Once, Daily, Every }
+
+public class Reminder
+{
+    public string Text { get; set; } = "";
+    public Repeat Repeat { get; set; }
+    /// <summary>Time of day, for Once and Daily.</summary>
+    public TimeSpan At { get; set; }
+    /// <summary>For Every.</summary>
+    public int Minutes { get; set; }
+    public DateTime NextAt { get; set; }
+}
+
+public class Agenda(List<Reminder> list)
+{
+    // A daily reminder missed by longer than this (computer was off) waits for its next day.
+    static readonly TimeSpan TooLate = TimeSpan.FromHours(2);
+
+    public Reminder? Next => list.MinBy(r => r.NextAt);
+
+    public void Add(Reminder r, DateTime now)
+    {
+        Schedule(r, now);
+        list.Add(r);
+    }
+
+    public void Remove(Reminder r) => list.Remove(r);
+
+    static void Schedule(Reminder r, DateTime now)
+    {
+        var today = now.Date + r.At;
+        r.NextAt = r.Repeat == Repeat.Every ? now.AddMinutes(r.Minutes) : today > now ? today : today.AddDays(1);
+    }
+
+    public Reminder? Due(DateTime now)
+    {
+        foreach (var r in list.Where(r => r.Repeat == Repeat.Daily && now - r.NextAt > TooLate)) Schedule(r, now);
+        return Next is { } next && next.NextAt <= now ? next : null;
+    }
+
+    public void Done(Reminder r, DateTime now)
+    {
+        if (r.Repeat == Repeat.Once) list.Remove(r); else Schedule(r, now);
+    }
+
+    public void Snooze(Reminder r, DateTime now) => r.NextAt = now.AddMinutes(10);
+}
+
+/// <summary>Where the user put the platform of one screen.</summary>
+public record Platform(double Middle, double Top);
+
 /// <summary>Everything the widget must remember across restarts (data/state.json).</summary>
 public class State
 {
@@ -30,9 +89,29 @@ public class State
     public DateTime? FirstSeen { get; set; }
     public DateTime? DismissedOn { get; set; }
     public bool ShowPet { get; set; } = true;
+    public ScreenMode Screens { get; set; } = ScreenMode.Each;
+    public string[] Names { get; set; } = [];
+    public Species[] Animals { get; set; } = [];
+    public Tool Tool { get; set; }
+    public int FocusMinutes { get; set; } = 25;
+    public int BreakMinutes { get; set; } = 5;
+    /// <summary>When the running focus or break ends.</summary>
+    public DateTime? TimerEnds { get; set; }
+    public bool OnBreak { get; set; }
+    public List<Reminder> Reminders { get; set; } = [];
+    /// <summary>By screen name, for the screens without the island.</summary>
+    public Dictionary<string, Platform> Platforms { get; set; } = [];
     public double? Left { get; set; }
     public double? Top { get; set; }
     public List<Session> Sessions { get; set; } = [];
+
+    static readonly Species[] DefaultAnimals = [Species.Cat, Species.Dog, Species.Squirrel, Species.Mouse];
+    public Species AnimalOf(int i) => i < Animals.Length ? Animals[i] : DefaultAnimals[i % DefaultAnimals.Length];
+
+    public static readonly string[] DefaultNames = ["مشمش", "سمسم", "بندق", "قطن"];
+
+    public string NameOf(int i) =>
+        i < Names.Length && !string.IsNullOrWhiteSpace(Names[i]) ? Names[i].Trim() : DefaultNames[i % DefaultNames.Length];
 }
 
 public class Attendance(State state, Settings settings)

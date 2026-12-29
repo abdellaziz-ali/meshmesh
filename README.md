@@ -1,14 +1,24 @@
 # Attendance Island
 
-A small always-on-top Windows widget, styled like the iPhone Dynamic Island, that times a work shift.
+A small always-on-top Windows widget, styled like the iPhone Dynamic Island, with animals living on it. The interface is in Egyptian Arabic.
 
-- Press start to begin and finish to end; the start time can be nudged by 5 minutes.
-- If the computer is in use on a work day and no shift was started, it pulses and suggests the time the computer was first used.
-- If a shift was left open overnight, it suggests the last activity time as the finish.
-- A cat lives on top: it walks, hops, flips and naps, and plays short scenes (bath, a cat friend, a mouse chase, shopping, fishing, laptop work, skateboarding). It gets excited by reminders, and celebrates a finished shift. Click it to play; hide it from the right-click menu.
-- Right-click for the log, Excel export, settings, start with Windows, and exit. Drag to move.
+## What it does (right-click > تخصيص)
 
-Data stays in `data/` (not committed): `state.json` is the log, `settings.json` holds the name and QID for export, work days and reminder hours.
+- **Attendance**: press start and finish. It reminds you if you forgot either one, keeps a log and exports it to Excel.
+- **Focus**: a countdown for focus and break, with your own lengths.
+- **Reminders**: shows the next reminder. Reminders (once, daily, or every N minutes) ring in every mode, and the animals on all screens hold up the text.
+
+## Animals
+
+- Cat, dog, squirrel, mouse, rabbit, fox or panda, chosen and named per screen.
+- With several screens: one animal on the island's screen, one that travels between screens, or one on every screen. Drag a platform to move it.
+- Solo scenes: bath, friend, mouse chase, shopping, fishing, work, skateboard, magic, guitar, football, balloons, garden.
+- Across the screens: hopping over platforms, web swinging, visits, gifts, tennis, and a snowball war (cats have seven lives, everyone else five).
+- Click an animal to play. Hide them all from the right-click menu.
+
+Data stays in `data/` (not committed): `state.json` is the log and choices, `settings.json` holds the name and QID for export, work days and reminder hours.
 
 Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Test: `dotnet run --project tests`
+
+Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n.

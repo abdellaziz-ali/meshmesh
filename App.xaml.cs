@@ -24,7 +24,8 @@ public partial class App : Application
         var window = new MainWindow(new Store(data));
         window.Show();
         int play = Array.IndexOf(e.Args, "--play");
-        if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene)) window.PlayScene(scene);
+        if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene))
+            window.Dispatcher.BeginInvoke(() => window.PlayScene(scene), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     public static bool Autostart

@@ -60,13 +60,46 @@ Check("eleven hours", "11 ساعة ودقيقة", Text.Duration(new TimeSpan(11,
 Check("under a minute", "أقل من دقيقة", Text.Duration(TimeSpan.FromSeconds(30)));
 Check("timer", "26:03:09", Text.Timer(new TimeSpan(26, 3, 9)));
 
+var cats = new State { Names = ["لولو", "  "] };
+Check("chosen cat name", "لولو", cats.NameOf(0));
+Check("blank name falls back", "سمسم", cats.NameOf(1));
+Check("default animals differ", Species.Dog, cats.AnimalOf(1));
+
+var agenda = new Agenda([]);
+var pray = new Reminder { Text = "a", Repeat = Repeat.Daily, At = new(12, 0, 0) };
+var water = new Reminder { Text = "b", Repeat = Repeat.Every, Minutes = 30 };
+var call = new Reminder { Text = "c", Repeat = Repeat.Once, At = new(7, 0, 0) };
+agenda.Add(pray, T(28, 8)); agenda.Add(water, T(28, 8)); agenda.Add(call, T(28, 8));
+Check("a passed time means tomorrow", T(29, 7), call.NextAt);
+Check("nothing due yet", null, agenda.Due(T(28, 8, 29)));
+Check("interval is due", water, agenda.Due(T(28, 8, 30)));
+agenda.Snooze(water, T(28, 8, 30));
+Check("snooze", null, agenda.Due(T(28, 8, 39)));
+agenda.Done(water, T(28, 12, 0));
+Check("interval restarts when done", T(28, 12, 30), water.NextAt);
+Check("daily is due", pray, agenda.Due(T(28, 12, 1)));
+agenda.Snooze(pray, T(28, 12, 1)); agenda.Done(pray, T(28, 12, 15));
+Check("daily keeps its time after a snooze", T(29, 12), pray.NextAt);
+agenda.Remove(water);
+Check("one-time reminder is due", call, agenda.Due(T(29, 7)));
+agenda.Done(call, T(29, 7));
+Check("one-time reminder is gone, stale daily is skipped", null, agenda.Due(T(29, 18)));
+Check("stale daily moves on", T(30, 12), pray.NextAt);
+Check("fifth screen still gets a name", "مشمش", cats.NameOf(4));
+
 var dir = Path.Combine(Path.GetTempPath(), "attendance-" + Guid.NewGuid());
 var store = new Store(dir);
 a = New(); a.Begin(T(27, 8, 15)); a.Finish(T(27, 16, 5)); a.Begin(T(28, 8, 19));
+a.State.Screens = ScreenMode.Roam; a.State.Reminders.Add(pray); a.State.Platforms["S2"] = new Platform(400, 90);
 store.SaveState(a.State);
 var back = store.LoadState();
 Check("running shift survives restart", T(28, 8, 19), back.ActiveStart);
 Check("log survives restart", new Session(T(27, 8, 15), T(27, 16, 5)), back.Sessions.Single());
+Check("reminder survives restart", (pray.Text, pray.NextAt), (back.Reminders[0].Text, back.Reminders[0].NextAt));
+Check("screen mode survives restart", ScreenMode.Roam, back.Screens);
+Check("platform place survives restart", new Platform(400, 90), back.Platforms["S2"]);
+File.WriteAllText(Path.Combine(dir, "state.json"), """{ "ShowPet": true, "Sessions": [] }""");
+Check("older file gets the new defaults", ScreenMode.Each, store.LoadState().Screens);
 File.WriteAllText(Path.Combine(dir, "state.json"), "{ broken");
 Check("damaged file starts empty", 0, store.LoadState().Sessions.Count);
 Check("damaged file is kept", 1, Directory.GetFiles(dir, "*.damaged-*").Length);

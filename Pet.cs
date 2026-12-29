@@ -2,270 +2,98 @@ using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Threading;
 
 namespace AttendanceIsland;
 
-public enum Mood { Normal, Alert, Party }
-
-/// <summary>
-/// A tiny theatre on the top edge of the island. Every scene is a script (an iterator):
-/// "yield return null" waits one frame, "yield return X()" runs script X to its end.
-/// </summary>
-public class Pet : Canvas
+/// <summary>One animal living its life on one platform.</summary>
+public class Pet : Director
 {
-    public const double Ground = 52;
-    const string Pink = "#ED93B1", Amber = "#EF9F27", Blue = "#85B7EB", Green = "#5DCAA5";
-
-    class Particle { public required UIElement Art; public double X, Y, Vx, Vy, Pull, Life, Age; }
-
-    readonly DispatcherTimer timer = new(DispatcherPriority.Render);
-    readonly Cat cat = new("#EF9F27", "#854F0B");
-    readonly List<Actor> actors = [];
-    readonly List<Particle> particles = [];
-    readonly Stack<IEnumerator> script = new();
-    readonly List<Stack<IEnumerator>> side = [];
-    readonly Func<double> islandWidth;
-    readonly (string Name, Func<IEnumerator> Play)[] scenes;
+    public readonly Animal Animal;
+    public readonly Spot Home;
+    public readonly (string Name, Func<IEnumerator> Play)[] Scenes;
 
     Mood mood;
-    bool away, calm;
+    string? notice; // held up over the head while excited
     int lastScene = -1, outfitScenes;
-    double clock, dt;
-    DateTime last = DateTime.UtcNow;
 
-    public Pet(Func<double> islandWidth)
+    public Pet(World world, Animal cat, Spot home, bool hasNeighbours) : base(world)
     {
-        this.islandWidth = islandWidth;
-        scenes =
+        (Animal, Home) = (cat, home);
+        (string, Func<IEnumerator>)[] scenes =
         [
-            ("تستحمى", Bath), ("تلعب مع صاحبها", Friend), ("تطارد الفار", MouseChase), ("تتسوّق", Shopping),
-            ("تصطاد سمك", Fishing), ("تشتغل", Work), ("سكيت بورد", Skate),
+            ("حمّام", Bath), ("لعب مع صاحب", Friend), ("مطاردة الفار", MouseChase), ("تسوّق", Shopping),
+            ("صيد سمك", Fishing), ("شغل", Work), ("سكيت بورد", Skate), ("سحر", Magic), ("جيتار", Guitar),
+            ("كورة", Football), ("بلالين", Balloons), ("زرع وردة", Garden),
         ];
-        Height = Ground;
-        FlowDirection = FlowDirection.LeftToRight;
-        ClipToBounds = true; // guests and props rise from behind the island
-        Enter(cat);
+        // With an animal on every screen, the neighbours are the friends.
+        Scenes = hasNeighbours ? [.. scenes.Where(s => s.Item1 != "لعب مع صاحب")] : scenes;
+        world.Add(cat);
         cat.Art.Cursor = Cursors.Hand;
         cat.Art.MouseLeftButtonUp += (_, _) => Poke();
-        timer.Tick += (_, _) => Step();
-        IsVisibleChanged += (_, _) => Wake();
-        SizeChanged += (_, _) => Place();
     }
 
-    public IEnumerable<string> SceneNames => scenes.Select(s => s.Name);
+    Animal cat => Animal;
+    double Reach => cat.At.Reach;
+    protected override Spot Here => cat.At;
 
-    public void Play(int scene)
+    /// <summary>Nothing moves fast now, so the clock may slow down.</summary>
+    public bool Calm { get; private set; }
+    /// <summary>Done with its own scene and ready for a joint one.</summary>
+    public bool Waiting { get; private set; }
+
+    public void Step(bool wanted)
     {
-        lastScene = scene;
-        Run(scenes[scene].Play());
+        if (Advance()) return;
+        if (wanted && mood == Mood.Normal) { Waiting = Calm = true; return; }
+        Run(Next());
     }
 
-    public Mood Mood
+    public void Play(Func<IEnumerator> scene) => Run(scene());
+
+    public void Feel(Mood now, string? text)
     {
-        set
+        (mood, notice) = (now, text);
+        if (mood != Mood.Normal && cat.At != Home) Settle(goHome: true);
+        Run(mood == Mood.Normal ? Sit(1) : Excited());
+    }
+
+    public void Rest(bool away)
+    {
+        Run(Sit(1));
+        cat.Sleeping = away;
+        if (away) cat.Y = cat.Vy = 0;
+    }
+
+    /// <summary>Back to normal life after a joint scene, wherever it stopped.</summary>
+    public void Settle(bool goHome = false)
+    {
+        bool lost = cat.Free || cat.At != Home && (goHome || !world.Roaming);
+        ClearStage();
+        if (lost)
         {
-            if (mood == value) return;
-            mood = value;
-            Run(mood == Mood.Normal ? Sit(1) : Excited());
+            Poof(cat);
+            (cat.At, cat.X) = (Home, 0);
         }
-    }
-
-    /// <summary>Nobody at the computer: the cat sleeps and the animation stops completely.</summary>
-    public bool Away
-    {
-        set
-        {
-            if (away == value) return;
-            away = value;
-            Run(Sit(1));
-            cat.Sleeping = away;
-            if (away) cat.Y = cat.Vy = 0;
-            Wake();
-        }
-    }
-
-    void Wake()
-    {
-        last = DateTime.UtcNow;
-        timer.IsEnabled = IsVisible && !away && SystemParameters.ClientAreaAnimation;
-        Place();
+        Land(cat);
+        Run(Sit(1));
     }
 
     void Poke()
     {
-        Say(cat, "♥", Pink);
+        if (cat.Free) return; // on a journey
+        Say(cat, cat.Voice, Pink);
         Run(Jump(cat, 132, flip: Chance(50)));
+        Tag(cat, 1.5);
     }
 
-    // ---- Engine ----
-
-    void Run(IEnumerator next)
+    public override void ClearStage()
     {
-        ClearStage();
-        script.Clear();
-        script.Push(next);
-    }
-
-    void ClearStage()
-    {
-        foreach (var a in actors.Where(a => a != cat)) Children.Remove(a.Art);
-        actors.RemoveAll(a => a != cat);
-        side.Clear();
+        base.ClearStage();
         cat.Hold(null);
         cat.Floor = cat.Angle = 0;
         cat.Y = Math.Max(0, cat.Y);
         cat.Art.Opacity = 1;
-        cat.Sleeping = calm = false;
-    }
-
-    static bool Advance(Stack<IEnumerator> s)
-    {
-        while (s.Count > 0)
-        {
-            var top = s.Peek();
-            if (!top.MoveNext()) s.Pop();
-            else if (top.Current is IEnumerator inner) s.Push(inner);
-            else return true;
-        }
-        return false;
-    }
-
-    void Step()
-    {
-        var now = DateTime.UtcNow;
-        dt = Math.Min(0.15, (now - last).TotalSeconds);
-        last = now;
-        clock += dt;
-        foreach (var a in actors) { a.Moving = false; a.Fall(dt); }
-        if (!Advance(script)) Run(Next());
-        side.RemoveAll(s => !Advance(s));
-        timer.Interval = TimeSpan.FromMilliseconds(calm && particles.Count == 0 ? 120 : 33);
-        MoveParticles();
-        Place();
-    }
-
-    void Place()
-    {
-        double middle = ActualWidth / 2;
-        foreach (var a in actors)
-        {
-            a.X = Math.Clamp(a.X, -Reach - 8, Reach + 8);
-            a.Pose(clock);
-            SetLeft(a.Art, middle + a.X - a.W / 2);
-            SetTop(a.Art, Ground - a.H - a.Y);
-        }
-    }
-
-    void MoveParticles()
-    {
-        foreach (var p in particles)
-        {
-            p.Age += dt;
-            p.Vy -= p.Pull * dt;
-            p.X += p.Vx * dt;
-            p.Y += p.Vy * dt;
-            p.Art.Opacity = Math.Clamp((p.Life - p.Age) * 3, 0, 1);
-            SetLeft(p.Art, ActualWidth / 2 + p.X);
-            SetTop(p.Art, Math.Max(-2, Ground - p.Y));
-        }
-        foreach (var p in particles.Where(p => p.Age > p.Life || p.Y < 0).ToList())
-        {
-            particles.Remove(p);
-            Children.Remove(p.Art);
-        }
-    }
-
-    // ---- Stage directions ----
-
-    double Reach => Math.Max(10, islandWidth() / 2 - 26);
-    static double R(double min, double max) => min + Random.Shared.NextDouble() * (max - min);
-    static bool Chance(int percent) => Random.Shared.Next(100) < percent;
-
-    T Enter<T>(T actor, double x = 0, double y = 0) where T : Actor
-    {
-        (actor.X, actor.Y) = (x, y);
-        actors.Add(actor);
-        Children.Add(actor.Art);
-        return actor;
-    }
-
-    void Exit(Actor a) { actors.Remove(a); Children.Remove(a.Art); }
-
-    void Also(IEnumerator background) { var s = new Stack<IEnumerator>(); s.Push(background); side.Add(s); }
-
-    void Emit(UIElement art, double x, double y, double vx, double vy, double life, double pull = 0)
-    {
-        if (particles.Count > 40) return;
-        art.IsHitTestVisible = false;
-        SetZIndex(art, 30);
-        Children.Add(art);
-        particles.Add(new Particle { Art = art, X = x, Y = y, Vx = vx, Vy = vy, Life = life, Pull = pull });
-    }
-
-    void Say(Actor who, string text, string color) =>
-        Emit(new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = Draw.Paint(color) },
-            who.X + who.Face * 15 - 4, who.Y + who.H * who.Size + 13, who.Face * 4, 5, 1.3);
-
-    void Dot(double x, double y, double vx, double vy, double size, string color, double life, double pull = 0, bool hollow = false) =>
-        Emit(new Ellipse { Width = size, Height = size, Fill = hollow ? null : Draw.Paint(color), Stroke = Draw.Paint(color), StrokeThickness = 1 }, x, y, vx, vy, life, pull);
-
-    IEnumerator Wait(double seconds)
-    {
-        for (double t = 0; t < seconds; t += dt) yield return null;
-    }
-
-    /// <summary>One frame of movement. True when the target is reached.</summary>
-    bool Go(Actor a, double target, double speed)
-    {
-        target = Math.Clamp(target, -Reach, Reach);
-        double gap = target - a.X, step = speed * dt;
-        if (Math.Abs(gap) <= Math.Max(1, step)) { a.X = target; return true; }
-        a.Face = Math.Sign(gap);
-        a.X += a.Face * step;
-        a.Moving = true;
-        return false;
-    }
-
-    IEnumerator Walk(Actor a, double target, double speed = 40)
-    {
-        while (!Go(a, target, speed)) yield return null;
-    }
-
-    IEnumerator Jump(Actor a, double speed = 105, double to = double.NaN, bool flip = false)
-    {
-        double from = a.X, airtime = 2 * speed / 420, t = 0;
-        if (!double.IsNaN(to) && Math.Abs(to - from) > 1) a.Face = Math.Sign(to - from);
-        a.Vy = speed;
-        while (a.InAir)
-        {
-            t += dt;
-            double part = Math.Min(1, t / airtime);
-            if (!double.IsNaN(to)) a.X = from + (to - from) * part;
-            if (flip) a.Angle = a.Face * 360 * part;
-            yield return null;
-        }
-        a.Angle = 0;
-    }
-
-    IEnumerator Rise(Actor a, double to = 0)
-    {
-        for (a.Y = -a.H * a.Size; a.Y < to; a.Y += 90 * dt) yield return null;
-        a.Y = to;
-    }
-
-    IEnumerator Sink(Actor a)
-    {
-        for (; a.Y > -a.H * a.Size - 8; a.Y -= 90 * dt) yield return null;
-        Exit(a);
-    }
-
-    IEnumerator Shake(Actor a, double seconds, double degrees, double speed)
-    {
-        for (double t = 0; t < seconds; t += dt) { a.Angle = Math.Sin(t * speed) * degrees; yield return null; }
-        a.Angle = 0;
+        cat.Floating = cat.Airborne = cat.Sleeping = Calm = Waiting = false;
     }
 
     // ---- Everyday life ----
@@ -276,10 +104,10 @@ public class Pet : Canvas
         if (Chance(35))
         {
             int pick;
-            do pick = Random.Shared.Next(scenes.Length); while (pick == lastScene);
+            do pick = Random.Shared.Next(Scenes.Length); while (pick == lastScene);
             lastScene = pick;
             if (outfitScenes > 0 && --outfitScenes == 0) cat.Dress(null);
-            return scenes[pick].Play();
+            return Scenes[pick].Play();
         }
         return Random.Shared.Next(100) switch
         {
@@ -293,9 +121,15 @@ public class Pet : Canvas
 
     IEnumerator Excited()
     {
+        if (notice is not null) Also(HoldUp(Enter(new Sign(notice, 300))));
         Say(cat, mood == Mood.Alert ? "!" : "♥", mood == Mood.Alert ? Amber : Pink);
         yield return Jump(cat, 125, Math.Clamp(cat.X + R(-40, 40), -Reach, Reach), mood == Mood.Party && Chance(50));
         yield return Wait(0.25);
+    }
+
+    IEnumerator HoldUp(Actor sign)
+    {
+        while (true) { Follow(sign, cat); yield return null; }
     }
 
     IEnumerator Hops()
@@ -306,13 +140,13 @@ public class Pet : Canvas
 
     IEnumerator Sit(double seconds)
     {
-        calm = true;
+        Calm = true;
         yield return Wait(seconds);
     }
 
     IEnumerator Nap(double seconds)
     {
-        cat.Sleeping = calm = true;
+        cat.Sleeping = Calm = true;
         for (double t = 0; t < seconds; t += 2) { Say(cat, "z", Blue); yield return Wait(2); }
     }
 
@@ -356,70 +190,21 @@ public class Pet : Canvas
             yield return null;
         }
         cat.Angle = 0;
-        for (int i = 0; i < 3; i++) { Emit(Spark(), cat.X + R(-20, 14), R(18, 40), 0, 4, 1.2); yield return Wait(0.2); }
+        for (int i = 0; i < 3; i++) { Twinkle(cat); yield return Wait(0.2); }
         yield return Wait(1);
     }
-
-    static UIElement Spark() => new TextBlock { Text = "✦", FontSize = 11, Foreground = Draw.Paint("#EF9F27") };
 
     IEnumerator Friend()
     {
         double edge = cat.X > 0 ? -Reach : Reach;
-        var friend = Enter(new Cat("#878787", "#444444"), edge, -30);
+        var friend = Enter(new Animal(Pick(Enum.GetValues<Species>()), 3, ""), edge, -30);
         friend.Face = -Math.Sign(edge);
         yield return Rise(friend);
         cat.Face = Math.Sign(edge);
-        Say(friend, "!", Amber);
-        Say(cat, "♥", Pink);
-        yield return Jump(cat, 100);
-        yield return Chase(friend, cat, 3, 80);
-
-        // Catch: each one heads the ball back to the other.
-        Also(Walk(friend, 38, 60));
-        yield return Walk(cat, -38, 60);
-        yield return Wait(0.5);
-        (cat.Face, friend.Face) = (1, -1);
-        var ball = Enter(new Actor(10, 10, 15, Draw.Ball), -22, 12);
-        ball.Floor = 60; // moved by hand, not by gravity
-        for (int i = 0; i < 6; i++)
-        {
-            double from = i % 2 == 0 ? -22 : 22;
-            Also(Jump(i % 2 == 0 ? cat : friend, 70));
-            for (double t = 0; t < 0.75; t += dt)
-            {
-                ball.X = from - 2 * from * (t / 0.75);
-                ball.Y = 12 + Math.Sin(Math.PI * t / 0.75) * 22;
-                ball.Angle += 400 * dt * Math.Sign(-from);
-                yield return null;
-            }
-        }
-        Exit(ball);
-        Also(Walk(friend, 15, 40));
-        yield return Walk(cat, -15, 40);
-        yield return Wait(0.2);
-        (cat.Face, friend.Face) = (1, -1);
-        for (int i = 0; i < 3; i++) { Say(i % 2 == 0 ? cat : friend, "♥", Pink); yield return Wait(0.6); }
+        yield return PlayTogether(cat, friend);
         yield return Walk(friend, Reach, 50);
         yield return Sink(friend);
         yield return Wait(1);
-    }
-
-    /// <summary>The runner goes edge to edge and leaps over the hunter on every turn.</summary>
-    IEnumerator Chase(Actor runner, Actor hunter, int laps, double speed)
-    {
-        for (int i = 0; i < laps; i++)
-        {
-            double goal = runner.X > 0 ? -Reach : Reach;
-            for (double t = 0; t < 6 && !Go(runner, goal, speed); t += dt)
-            {
-                double gap = hunter.X - runner.X;
-                if (!runner.InAir && Math.Sign(gap) == runner.Face && Math.Abs(gap) < 34) runner.Vy = 135;
-                if (Math.Abs(gap) > 26) Go(hunter, runner.X, speed * 0.75);
-                if (!hunter.InAir && Chance(2)) hunter.Vy = 80;
-                yield return null;
-            }
-        }
-        while (runner.InAir || hunter.InAir) yield return null;
     }
 
     IEnumerator MouseChase()
@@ -486,26 +271,10 @@ public class Pet : Canvas
             cat.Dress(look);
             outfitScenes = 3;
             yield return Jump(cat, 132, flip: true);
-            for (int i = 0; i < 3; i++) { Emit(Spark(), cat.X + R(-20, 14), R(24, 44), 0, 4, 1.2); cat.Face = -cat.Face; yield return Wait(0.6); }
+            for (int i = 0; i < 3; i++) { Twinkle(cat); cat.Face = -cat.Face; yield return Wait(0.6); }
         }
-        else yield return Eat(Enter(new Actor(16, 9, 15, Draw.Fish), cat.X + cat.Face * 26));
+        else yield return Eat(cat, Enter(cat.Snack(), cat.X + cat.Face * 26));
         yield return Wait(1);
-    }
-
-    IEnumerator Eat(Actor food)
-    {
-        Say(cat, "♥", Pink);
-        yield return Wait(0.6);
-        for (int bite = 0; bite < 4; bite++)
-        {
-            yield return Shake(cat, 0.35, 8, 18);
-            food.Size -= 0.22;
-            food.X -= Math.Sign(food.X - cat.X) * 1.5;
-            for (int i = 0; i < 2; i++) Dot(food.X, 6, R(-25, 25), R(20, 50), 2, Blue, 0.5, 200);
-            Say(cat, "نم", Amber);
-            yield return Wait(0.35);
-        }
-        Exit(food);
     }
 
     IEnumerator Fishing()
@@ -530,7 +299,7 @@ public class Pet : Canvas
         yield return Jump(fish, 160, cat.X + edge * 24, flip: true);
         fish.Face = edge;
         yield return Jump(cat, 90);
-        yield return Eat(fish);
+        yield return Eat(cat, fish);
     }
 
     IEnumerator Work()
@@ -560,7 +329,7 @@ public class Pet : Canvas
         cat.Angle = 0;
         cat.Hold(null);
         yield return Nap(4); // meetings are tiring
-        cat.Sleeping = calm = false;
+        cat.Sleeping = Calm = false;
         Say(cat, "!", Amber);
         yield return Jump(cat, 125);
         Also(Sink(mug));
@@ -594,5 +363,204 @@ public class Pet : Canvas
         cat.Floor = 0;
         Say(cat, "♥", Pink);
         yield return Jump(cat, 110);
+    }
+
+    IEnumerator Magic()
+    {
+        cat.Dress(Draw.TopHat);
+        outfitScenes = 1;
+        yield return Walk(cat, -30, 45);
+        cat.Face = 1;
+        cat.Hold(Draw.Wand);
+        var hat = Enter(new Actor(26, 18, 15, Draw.MagicHat), 22, -18);
+        yield return Rise(hat);
+        for (double t = 0; t < 1.2; t += dt)
+        {
+            cat.Angle = Math.Sin(t * 14) * 7;
+            if (Chance(45)) Dot(R(4, 34), R(22, 44), R(-10, 10), R(-30, 5), R(2, 4), Pick(Amber, Pink, Blue, Green), 0.7);
+            yield return null;
+        }
+        cat.Angle = 0;
+        Burst(hat, 12, 90, Amber, Pink, Blue);
+        // The rabbit comes out of the hat, so it stands behind it.
+        var rabbit = Enter(new Actor(20, 26, 12, Draw.Rabbit) { Floating = true }, 22, -8);
+        for (; rabbit.Y < 12; rabbit.Y += 45 * dt) yield return null;
+        Say(cat, "♪", Green);
+        for (double t = 0; t < 1.6; t += dt) { rabbit.Angle = Math.Sin(t * 8) * 9; yield return null; }
+        for (; rabbit.Y > -10; rabbit.Y -= 60 * dt) yield return null;
+        Exit(rabbit);
+
+        // For the last trick, the magician.
+        yield return Shake(cat, 0.4, 8, 40);
+        Poof(cat);
+        cat.Art.Opacity = 0;
+        yield return Wait(1);
+        Say(hat, "?", Blue);
+        yield return Wait(0.8);
+        cat.X = Reach - 6;
+        cat.Face = -1;
+        Poof(cat);
+        cat.Art.Opacity = 1;
+        yield return Jump(cat, 125, flip: true);
+        for (int i = 0; i < 4; i++) { Twinkle(cat); yield return Wait(0.2); }
+        yield return Sink(hat);
+    }
+
+    IEnumerator Guitar()
+    {
+        yield return Walk(cat, 0, 45);
+        cat.Face = 1;
+        var left = Enter(new Actor(18, 26, 6, Draw.Speaker), -58, -26);
+        var right = Enter(new Actor(18, 26, 6, Draw.Speaker), 58, -26);
+        Also(Rise(left));
+        yield return Rise(right);
+        var clothes = cat.Outfit;
+        cat.Dress(Draw.Shades);
+        cat.Hold(Draw.Guitar);
+        var fan = Enter(new Actor(20, 12, 15, Draw.Mouse), -34, -12);
+        yield return Rise(fan);
+        double note = 0;
+        for (double t = 0; t < 7; t += dt)
+        {
+            double beat = Math.Abs(Math.Sin(t * 7));
+            cat.Angle = Math.Sin(t * 7) * 8;
+            left.Size = right.Size = 1 + beat * 0.08;
+            if (!fan.InAir) { fan.Vy = 60; fan.Face = -fan.Face; }
+            if (!cat.InAir && Chance(1)) cat.Vy = Spring(cat, 120);
+            if ((note -= dt) < 0)
+            {
+                note = 0.28;
+                var speaker = Pick(cat, left, right);
+                Emit(Letters(Pick("♪", "♫", "♬"), R(11, 17), Pick(Pink, Amber, Blue, Green)), speaker.X + R(-8, 8), speaker.H + 10, R(-25, 25), R(10, 24), 1.1);
+            }
+            yield return null;
+        }
+        cat.Angle = 0;
+        Say(fan, "♥", Pink);
+        yield return Jump(cat, 132, flip: true);
+        cat.Hold(null);
+        cat.Dress(clothes);
+        Also(Sink(left));
+        Also(Sink(right));
+        yield return Sink(fan);
+    }
+
+    IEnumerator Football()
+    {
+        double way = cat.X > 0 ? -1 : 1;
+        var goal = Enter(new Actor(26, 34, 5, Draw.Goal), way * (Reach - 2), -34);
+        goal.Face = way;
+        yield return Rise(goal);
+        for (int shot = 0; shot < 3; shot++)
+        {
+            yield return Walk(cat, -way * (Reach - 10), 60);
+            cat.Face = way;
+            var ball = Enter(new Actor(10, 10, 15, Draw.Football), cat.X + way * 40, 30);
+            while (ball.InAir) yield return null;
+            bool scores = shot != 1;
+            yield return Walk(cat, ball.X - way * 18, 110);
+            double from = ball.X;
+            for (double t = 0; t < 0.5; t += dt)
+            {
+                ball.X = from + (goal.X - (scores ? 0 : way * 14) - from) * t / 0.5;
+                ball.Y = 4 * 24 * t / 0.5 * (1 - t / 0.5) + (scores ? 6 : 30) * t / 0.5;
+                ball.Floor = ball.Y;
+                ball.Angle += way * 700 * dt;
+                yield return null;
+            }
+            if (scores)
+            {
+                Also(Shake(goal, 0.4, 5, 40));
+                Emit(Letters("جووول!", 14, Green), -20, 58, 0, 4, 1.4);
+                Burst(ball, 12, 100, Pink, Amber, Green, Blue);
+                ball.Floor = 0;
+                yield return Jump(cat, 125, flip: true);
+            }
+            else
+            {
+                // Off the bar and onto the cat's head.
+                Also(Shake(goal, 0.3, 4, 40));
+                yield return Jump(ball, 60, cat.X);
+                Say(cat, "آخ", Red);
+                yield return Shake(cat, 0.5, 12, 30);
+            }
+            Exit(ball);
+        }
+        yield return Sink(goal);
+    }
+
+    IEnumerator Balloons()
+    {
+        yield return Walk(cat, 0, 45);
+        Say(cat, "♪", Pink);
+        cat.Hold(Draw.Balloons);
+        yield return Wait(0.6);
+        var spot = cat.At;
+        // Out over the wider side of the screen and back again.
+        double way = spot.Middle < spot.Area.Width / 2 ? 1 : -1;
+        double room = (way > 0 ? spot.Area.Width - spot.Middle : spot.Middle) - 50, far = Math.Min(620, room);
+        // Up when there is sky above, otherwise down in front of the screen.
+        double sky = spot.Headroom - 80, height = sky > 40 ? Math.Min(110, sky) : Math.Max(-75, spot.Floor);
+        cat.Free = cat.Floating = cat.Airborne = true;
+        const double trip = 13;
+        for (double t = 0; t < trip; t += dt)
+        {
+            double part = t / trip, out_ = Math.Sin(Math.PI * part), x = way * far * out_;
+            if (Math.Abs(x - cat.X) > 0.3) cat.Face = Math.Sign(x - cat.X);
+            cat.X = x;
+            cat.Y = Math.Min(1, out_ * 3) * (height + Math.Sin(t * 1.9) * 9);
+            cat.Angle = Math.Sin(t * 1.5) * 9;
+            if (Chance(2)) Say(cat, Pick("♪", "♥"), Pick(Pink, Blue));
+            yield return null;
+        }
+        Land(cat);
+        cat.Hold(null);
+        for (int i = 0; i < 14; i++) Dot(cat.X + R(-14, 14), 46, R(-70, 70), R(-50, 60), 3, Pick(Red, Amber, Blue), 0.6, 200);
+        Say(cat, "!", Amber);
+        yield return Jump(cat, 90);
+    }
+
+    IEnumerator Garden()
+    {
+        yield return Walk(cat, -26, 45);
+        cat.Face = 1;
+        var pot = Enter(new Actor(18, 13, 15, Draw.Pot), 22, -13);
+        yield return Rise(pot);
+        cat.Hold(Draw.WateringCan);
+        var flower = Enter(new Actor(20, 34, 14, Draw.Flower), 22, 10);
+        flower.Floor = 10;
+        flower.Size = 0.05;
+        Also(Grow(flower, 0.05, 1, 4));
+        for (double t = 0; t < 4; t += dt)
+        {
+            cat.Angle = 5 + Math.Sin(t * 3) * 3;
+            if (Chance(55)) Dot(R(14, 20), 20, R(-6, 10), -20, 2.5, "#378ADD", 0.4, 200);
+            yield return null;
+        }
+        cat.Angle = 0;
+        cat.Hold(null);
+        Say(cat, "♥", Pink);
+        var butterfly = Enter(new Actor(14, 11, 20, Draw.Butterfly) { Free = true, Floating = true }, Reach + 60, 50);
+        for (double t = 0; t < 4; t += dt)
+        {
+            double near = Math.Min(1, t / 1.5);
+            butterfly.X = (Reach + 60) * (1 - near) + 22 + Math.Sin(t * 3) * 26 * near;
+            butterfly.Y = Math.Min(36 + Math.Sin(t * 5) * 7, cat.At.Headroom - 14);
+            butterfly.Art.Opacity = near;
+            ((System.Windows.Media.ScaleTransform)butterfly.Art.Children[0].RenderTransform).ScaleX = 0.35 + 0.65 * Math.Abs(Math.Sin(t * 14));
+            if (t > 1.5 && !cat.InAir && Chance(6)) cat.Vy = Spring(cat, 100);
+            yield return null;
+        }
+        Exit(butterfly);
+        yield return Walk(cat, 2, 30);
+        yield return Shake(cat, 0.8, 4, 12); // sniff
+        Emit(Letters("عطسسس!", 13, Blue), -30, 56, 0, 4, 1.2);
+        for (int i = 0; i < 10; i++) Dot(18, 14, R(30, 110), R(-10, 40), 2.5, Blue, 0.6, 120);
+        for (int i = 0; i < 8; i++) Dot(22, 38, R(10, 90), R(0, 60), 5, Pink, 1.2, 90); // petals
+        Exit(flower);
+        yield return Jump(cat, 90, -30);
+        cat.Face = 1;
+        for (int i = 0; i < 2; i++) { Say(cat, "?", Blue); yield return Wait(0.7); }
+        yield return Sink(pot);
     }
 }
