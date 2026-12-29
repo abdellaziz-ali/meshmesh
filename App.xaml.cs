@@ -13,7 +13,7 @@ public partial class App : Application
     void OnStartup(object sender, StartupEventArgs e)
     {
         // Options: --autostart (enable start with Windows), --data <folder> (separate data, used for testing),
-        // --play <n> (open with cat scene n), --party <Fireworks|Explosion> (celebrate at once)
+        // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
         string data = custom ? Path.GetFullPath(e.Args[i + 1]) : Store.Folder(AppContext.BaseDirectory,

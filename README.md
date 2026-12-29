@@ -2,38 +2,54 @@
 
 A small always-on-top Windows widget, styled like the iPhone Dynamic Island, with animals living on it. The interface is in Egyptian Arabic.
 
-## What it does (right-click > تخصيص)
+Every screen has its own island. Each one has its own job, reminders, animals, weather, colour and size, and can be dragged or hidden.
 
-- **Attendance**: press start and finish. It reminds you if you forgot either one, keeps a log and exports it to Excel.
-- **Focus**: a countdown for focus and break, with your own lengths.
-- **Reminders**: shows the next reminder. Reminders (once, daily, or every N minutes) ring in every mode, and the animals on all screens hold up the text.
+## What an island does (right-click > الإعدادات)
 
-## Hourly celebration
+- **Attendance**: press start and finish. It reminds you if you forgot either one, keeps a log and exports it to Excel. Several attendance islands show the same shift.
+- **Focus**: a countdown for focus and break. Every focus island has its own.
+- **Reminders**: shows its next reminder.
+- **Clock**: time and date only.
 
-Every hour of the shift, or after any number of hours, every screen shows fireworks or breaks to pieces and mends itself. In the customize window choose the effect, how many hours (0.25 to 24), every time or once, counting from the start of the shift or from midnight, and whether it has sound.
-
-It waits while you are away or while a full-screen program or presentation is running. Click a broken screen to end it at once. For the breaking effect the widget takes a picture of the screens, which stays in memory and is never saved.
+A reminder rings on the island you choose, or on all of them, whatever the island does. It can be once, on chosen days, or every N minutes between chosen hours, and it can be snoozed for 5, 10 or 30 minutes. If its island is hidden or its screen is unplugged, it rings on the main island. During quiet hours reminders wait.
 
 ## Animals
 
-- Cat, dog, squirrel, mouse, rabbit, fox or panda, chosen and named per screen.
-- With several screens: one animal on the island's screen, one that travels between screens, or one on every screen. Drag a platform to move it.
+- Cat, dog, squirrel, mouse, rabbit, fox, panda, giraffe, lion, penguin, monkey and elephant. Up to four on each island, with names.
+- Each has a favourite toy: yarn, a buried bone, a hidden acorn, a wheel of cheese, a giant carrot, a butterfly, a bamboo pole, tree leaves, a drum, a fish and a belly slide, a banana, a bucket of water.
 - Solo scenes: bath, friend, mouse chase, shopping, fishing, work, skateboard, magic, guitar, football, balloons, garden.
-- Across the screens: hopping over platforms, web swinging, visits, gifts, tennis, and a snowball war (cats have seven lives, everyone else five).
-- Click an animal to play. Hide them all from the right-click menu.
+- Together on one island: chase, ball, nap, a fight over a toy, pyramid, dance, a show for the others, the lion's roar, a slide down the giraffe, the elephant's shower, the banana peel.
+- Across the screens: hopping over platforms, web swinging, visits, gifts, tennis, and a snowball war in teams.
+- Click an animal to play.
+
+## Weather
+
+Sun, rain, snow, wind, thunder or night around an island, a surprise that changes, or one that follows the time of day. The animals react: umbrellas, scarves, a snowman, a kite, a nightcap. Clicks go through it.
+
+The real weather of a city is off unless you choose it. Then the name you type, and the place found for it, are sent to open-meteo.com about every half hour. Nothing else is sent, and without it the widget never goes online.
+
+## Hourly celebration
+
+Every hour of the shift, or after any number of hours, every screen shows fireworks or breaks to pieces and mends itself. Choose the effect, how many hours (0.25 to 24), every time or once, counting from the start of the shift or from midnight, and whether it has sound.
+
+It waits while you are away or while a full-screen program or presentation is running. Click a broken screen to end it at once. For the breaking effect the widget takes a picture of the screens, which stays in memory and is never saved.
+
+## Profiles
+
+A profile keeps the islands, their jobs, looks and animals. Switching never touches the log or the reminders. Exported settings leave out your name, QID, city, log and reminders.
 
 ## Run it without installing
 
 `AttendanceIsland.exe` from the portable build is one file with everything inside. Copy it anywhere, even a USB stick, and double-click: no .NET, no installer, no administrator rights. It needs 64-bit Windows 10 or 11. The file is not signed, so Windows may warn the first time if it was downloaded.
 
-Its data goes in `AttendanceIsland data` beside it, or in `%LOCALAPPDATA%\AttendanceIsland` if that place cannot be written to. It starts with Windows only if you choose that in the right-click menu.
+Its data goes in `AttendanceIsland data` beside it, or in `%LOCALAPPDATA%\AttendanceIsland` if that place cannot be written to. It starts with Windows only if you choose that in the settings.
 
 ## Build
 
-Data of a build in `app/` stays in `data/` (not committed): `state.json` is the log and choices, `settings.json` holds the name and QID for export, work days and reminder hours.
+Data of a build in `app/` stays in `data/` (not committed): `state.json` is the log and reminders, `config.json` the choices and profiles, `settings.json` the name and QID for export, work days and reminder hours. Version 1.1 moves the choices of 1.0 to `config.json` by itself and keeps the old file as `state.before-1.1.json`.
 
 Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n, `--party Fireworks` or `--party Explosion` celebrates at once.
+Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once.

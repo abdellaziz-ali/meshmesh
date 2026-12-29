@@ -1,461 +1,197 @@
-using System.Diagnostics;
-using System.IO;
-using System.Media;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace AttendanceIsland;
 
+/// <summary>Holds the main island, keeps time for all of them, and rebuilds the world when a choice or a screen changes.</summary>
 public partial class MainWindow : Window
 {
-    enum View { Idle, Run, Nudge, Open, Ask, Alert, Done }
+    /// <summary>Room above the island inside this window.</summary>
+    const double Above = 52;
 
-    /// <summary>Something to answer: a due reminder, or a timer that ran out.</summary>
-    record Alert(object Key, string Text, DateTime At, string Yes, Action OnYes, string No, Action OnNo);
-
-    readonly Store store;
-    readonly Attendance attendance;
-    Settings settings;
-    World? world;
-    Mood mood;
+    readonly Hub hub;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    View view = View.Idle;
-    DateTime proposal;
-    bool askingFinish;
-    readonly Agenda agenda;
-    Alert? alert;
+    readonly DispatcherTimer rebuild = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    World? world;
+    IslandView island = null!;
+    SettingsWindow? settings;
     DateTime lastTick = DateTime.Now;
     /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
     string? owed;
-    Session? finished;
-    Point? pressedAt;
 
     public MainWindow(Store store)
     {
-        this.store = store;
-        settings = store.LoadSettings();
-        attendance = new Attendance(store.LoadState(), settings);
-        agenda = new Agenda(state.Reminders);
+        hub = new Hub(store);
         InitializeComponent();
-        PetItem.IsChecked = state.ShowPet;
         PlaceOnScreen();
-        AutostartItem.IsChecked = App.Autostart;
-
-        NudgeDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(0.8))
-        { AutoReverse = true, RepeatBehavior = Motion ? RepeatBehavior.Forever : new RepeatBehavior(1) });
-
-        PreviewMouseLeftButtonDown += (_, e) => pressedAt = e.GetPosition(this);
-        PreviewMouseLeftButtonUp += (_, _) => pressedAt = null;
-        PreviewMouseMove += DragIfMoved;
+        MakeIsland();
         SourceInitialized += (_, _) => WindowStyles.Add(this, WindowStyles.ToolWindow);
         Loaded += (_, _) => BuildWorld();
         LocationChanged += (_, _) => { if (world?.MoveIsland(IslandTop) == false) Later(BuildWorld); };
         SystemEvents.DisplaySettingsChanged += ScreensChanged;
-        Closed += (_, _) => SystemEvents.DisplaySettingsChanged -= ScreensChanged;
-
-        Show(Resting);
+        Closed += (_, _) => { SystemEvents.DisplaySettingsChanged -= ScreensChanged; rebuild.Stop(); timer.Stop(); world?.Close(); };
+        hub.SaveFailed += e =>
+        {
+            timer.Stop();
+            MessageBox.Show("مش قادر أحفظ البيانات:\n" + e.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            timer.Start();
+        };
+        hub.Changed += all =>
+        {
+            hub.SaveChoices();
+            if (all) { rebuild.Stop(); rebuild.Start(); }
+            else world?.Restyle();
+            Tick();
+        };
+        rebuild.Tick += (_, _) => { rebuild.Stop(); MakeIsland(); BuildWorld(); };
         timer.Tick += (_, _) => Tick();
         timer.Start();
         Tick();
     }
 
-    static bool Motion => SystemParameters.ClientAreaAnimation;
-
-    // ---- State ----
+    State state => hub.State;
 
     void Tick()
     {
         var now = DateTime.Now;
         var idle = IdleTime();
         if (world is not null) world.Away = idle > TimeSpan.FromMinutes(3);
-        if (idle < TimeSpan.FromMinutes(1) && attendance.Seen(now)) Save();
+        if (idle < TimeSpan.FromMinutes(1) && hub.Attendance.Seen(now)) hub.Save();
 
-        var shiftStart = attendance.ForgotToFinish(now) ? null : state.ActiveStart;
-        owed = state.Party.Due(shiftStart, lastTick, now) ?? owed;
+        var party = hub.Config.Party;
+        var shiftStart = hub.Attendance.ForgotToFinish(now) ? null : state.ActiveStart;
+        owed = party.Due(shiftStart, lastTick, now) ?? owed;
         lastTick = now;
-        if (state.Party.From == CountFrom.Shift && shiftStart is null) owed = null;
+        if (party.From == CountFrom.Shift && shiftStart is null) owed = null;
         if (owed is not null && idle < TimeSpan.FromMinutes(3) && !Celebration.Unwelcome)
         {
-            Celebrate(state.Party.Blast, owed, state.Party.Sound);
+            Celebrate(party.Blast, owed, party.Sound);
             owed = null;
         }
+        RealSky.Update(hub.Config, hub.Config.Profile.Widgets);
+        foreach (var view in world?.Views.ToList() ?? [island]) view.Tick(now);
+    }
 
-        var wanted = FindAlert(now);
-        if (!Equals(wanted?.Key, alert?.Key))
+    public void Celebrate(Blast blast, string text, bool sound) => Celebration.Run(this, blast, text, sound);
+
+    // ---- Islands ----
+
+    IslandView NewIsland(WidgetConfig config)
+    {
+        var view = new IslandView(hub, config);
+        view.SettingsWanted += reminder => OpenSettings(config.Id, reminder);
+        view.ContextMenu = Menu(config.Id);
+        return view;
+    }
+
+    void MakeIsland()
+    {
+        island = NewIsland(hub.Config.For(1)[0]);
+        (island.HorizontalAlignment, island.VerticalAlignment, island.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Top, new Thickness(0, Above, 0, 0));
+        island.Dragged += () =>
         {
-            alert = wanted;
-            Show(alert is null ? Resting : View.Nudge);
-            if (alert is not null) SystemSounds.Asterisk.Play();
-        }
-        if (alert is not null) return;
-
-        bool shift = state.Tool == Tool.Attendance;
-        bool finish = shift && attendance.ForgotToFinish(now), start = shift && attendance.ReminderDue(now);
-        if ((finish || start) && view is (View.Idle or View.Run or View.Open))
-        {
-            askingFinish = finish;
-            proposal = finish ? attendance.SuggestedFinish() : state.FirstSeen!.Value;
-            Show(View.Nudge);
-        }
-        else if (view is View.Nudge or View.Ask && !finish && !start) Show(Resting);
-
-        if (view is View.Run or View.Open)
-            SmallTimer.Text = BigTimer.Text = state.Tool == Tool.Focus
-                ? Text.Timer(TimeSpan.FromSeconds(Math.Ceiling((state.TimerEnds!.Value - now).TotalSeconds)))
-                : Text.Timer(now - state.ActiveStart!.Value);
-    }
-
-    View Resting => state.Tool switch
-    {
-        Tool.Attendance when state.ActiveStart is not null => View.Run,
-        Tool.Focus when state.TimerEnds is not null => View.Run,
-        _ => View.Idle,
-    };
-
-    // ---- Focus timer and reminders ----
-
-    Alert? FindAlert(DateTime now)
-    {
-        if (agenda.Due(now) is { } r)
-            return new Alert((r, r.NextAt), r.Text, r.NextAt, "تم", () => agenda.Done(r, DateTime.Now), "بعد 10 دقايق", () => agenda.Snooze(r, DateTime.Now));
-        if (state.Tool != Tool.Focus || state.TimerEnds is not { } ends || ends > now) return null;
-        if (now - ends > TimeSpan.FromHours(1)) { StartTimer(null); return null; } // the computer was off
-        return state.OnBreak
-            ? new Alert(ends, "الراحة خلصت", ends, "ركّز تاني", () => StartTimer(onBreak: false), "كفاية كده", () => StartTimer(null))
-            : new Alert(ends, "خلصت التركيز، خد راحة", ends, $"راحة {state.BreakMinutes} دقايق", () => StartTimer(onBreak: true), "كفاية كده", () => StartTimer(null));
-    }
-
-    /// <summary>Null stops the timer.</summary>
-    void StartTimer(bool? onBreak)
-    {
-        state.OnBreak = onBreak == true;
-        state.TimerEnds = onBreak is null ? null : DateTime.Now.AddMinutes(state.OnBreak ? state.BreakMinutes : state.FocusMinutes);
-        Save();
-    }
-
-    void AcceptAlert(object s, RoutedEventArgs e) => Answer(alert!.OnYes);
-    void DeclineAlert(object s, RoutedEventArgs e) => Answer(alert!.OnNo);
-
-    void Answer(Action action)
-    {
-        action();
-        Save();
-        alert = null;
-        Show(Resting);
-        Tick();
-    }
-
-    void OpenReminders(object s, RoutedEventArgs e) => OpenReminders();
-
-    void OpenReminders()
-    {
-        new RemindersWindow(state.Reminders, agenda, Save).ShowDialog();
-        Refresh();
-        Tick();
-    }
-
-    State state => attendance.State;
-
-    void Save()
-    {
-        try { store.SaveState(attendance.State); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            timer.Stop();
-            MessageBox.Show("مش قادر أحفظ سجل الحضور:\n" + e.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            timer.Start();
-        }
-    }
-
-    void StartNow(object s, RoutedEventArgs e)
-    {
-        switch (state.Tool)
-        {
-            case Tool.Attendance: Begin(DateTime.Now); break;
-            case Tool.Focus: StartTimer(onBreak: false); Show(View.Run); Tick(); break;
-            case Tool.Reminders: OpenReminders(); break;
-        }
-    }
-
-    void Begin(DateTime at)
-    {
-        attendance.Begin(at);
-        Save();
-        Show(View.Run);
-        Tick();
-    }
-
-    void MoveStart(object s, RoutedEventArgs e)
-    {
-        if (state.Tool == Tool.Focus)
-        {
-            var soonest = DateTime.Now.AddMinutes(1);
-            var ends = state.TimerEnds!.Value.AddMinutes(Step(s));
-            state.TimerEnds = ends < soonest ? soonest : ends;
-        }
-        else attendance.MoveStart(Step(s), DateTime.Now);
-        Save();
-        Refresh();
-        Tick();
-    }
-
-    void FinishNow(object s, RoutedEventArgs e)
-    {
-        if (state.Tool == Tool.Focus) { StartTimer(null); Show(View.Idle); }
-        else Finish(DateTime.Now);
-    }
-
-    void Finish(DateTime at)
-    {
-        finished = attendance.Finish(at);
-        Save();
-        Show(View.Done);
-    }
-
-    void UndoFinish(object s, RoutedEventArgs e)
-    {
-        attendance.Resume(finished!);
-        Save();
-        Show(View.Run);
-        Tick();
-    }
-
-    void CloseSummary(object s, RoutedEventArgs e) { Show(View.Idle); Tick(); }
-
-    // ---- Reminders ----
-
-    void MoveProposal(object s, RoutedEventArgs e)
-    {
-        var min = askingFinish ? state.ActiveStart!.Value : DateTime.Today;
-        proposal = Attendance.Clamp(proposal.AddMinutes(Step(s)), min, DateTime.Now);
-        Refresh();
-    }
-
-    void AcceptProposal(object s, RoutedEventArgs e)
-    {
-        if (askingFinish) Finish(proposal); else Begin(proposal);
-    }
-
-    void DeclineProposal(object s, RoutedEventArgs e)
-    {
-        if (askingFinish) { Show(View.Nudge); return; }
-        attendance.DismissToday(DateTime.Now);
-        Save();
-        Show(View.Idle);
-    }
-
-    static int Step(object button) => int.Parse((string)((FrameworkElement)button).Tag);
-
-    // ---- Look ----
-
-    void Expand(object s, RoutedEventArgs e) => Show(view != View.Nudge ? View.Open : alert is null ? View.Ask : View.Alert);
-    void Collapse(object s, RoutedEventArgs e) => Show(view is View.Ask or View.Alert ? View.Nudge : View.Run);
-
-    void Show(View next)
-    {
-        view = next;
-        foreach (var (v, panel) in new (View, FrameworkElement)[]
-            { (View.Idle, IdleView), (View.Run, RunView), (View.Nudge, NudgeView), (View.Open, OpenView), (View.Ask, AskView), (View.Alert, AlertView), (View.Done, DoneView) })
-        {
-            panel.Visibility = v == next ? Visibility.Visible : Visibility.Collapsed;
-            if (v == next && Motion) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.3)));
-        }
-        mood = next switch { View.Nudge or View.Ask or View.Alert => Mood.Alert, View.Done => Mood.Party, _ => Mood.Normal };
-        world?.Feel(mood, alert?.Text);
-        Refresh();
-        var (width, height) = next switch
-        {
-            View.Open => (350, 196),
-            View.Ask => (350, 184),
-            View.Done => (350, 156),
-            View.Alert => (350, 152),
-            View.Nudge => (260, 46),
-            _ => (230, 46),
+            DragMove();
+            KeepHeadroom();
+            (state.Middle, state.Above) = (IslandTop.X, IslandTop.Y);
+            hub.Save();
         };
-        Island.CornerRadius = new CornerRadius(height > 46 ? 34 : 23);
-        Resize(WidthProperty, width);
-        Resize(HeightProperty, height);
+        Content = island;
     }
 
-    void Resize(DependencyProperty property, double to) =>
-        Island.BeginAnimation(property, new DoubleAnimation(to, TimeSpan.FromSeconds(Motion ? 0.4 : 0))
-        { EasingFunction = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } });
-
-    void Refresh()
+    ContextMenu Menu(int id)
     {
-        switch (view)
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft };
+        MenuItem Item(string text, Action onClick)
         {
-            case View.Idle:
-                var next = agenda.Next;
-                bool list = state.Tool == Tool.Reminders;
-                IdleText.Text = state.Tool switch
-                {
-                    Tool.Focus => $"ابدأ التركيز ({state.FocusMinutes} د)",
-                    Tool.Reminders => next?.Text ?? "ضيف تذكير",
-                    _ => "ابدأ الحضور",
-                };
-                IdleClock.Text = list && next is not null ? Text.Clock(next.NextAt) : "";
-                IdleIcon.Visibility = list && next is not null ? Visibility.Collapsed : Visibility.Visible;
-                AutomationProperties.SetName(IdleView, IdleText.Text);
-                break;
-            case View.Run:
-                RunLabel.Text = state.Tool != Tool.Focus ? "حاضر" : state.OnBreak ? "راحة" : "تركيز";
-                break;
-            case View.Alert:
-                AlertText.Text = alert!.Text;
-                AlertTime.Text = "الساعة " + Text.Clock(alert.At);
-                AlertYes.Content = alert.Yes;
-                AlertNo.Content = alert.No;
-                break;
-            case View.Nudge when alert is not null:
-                NudgeText.Text = alert.Text;
-                NudgeTime.Text = Text.Clock(alert.At);
-                break;
-            case View.Open when state.Tool == Tool.Focus:
-                OpenTitle.Text = state.OnBreak ? "باقي من الراحة" : "باقي من التركيز";
-                OpenRow.Text = "بيخلص الساعة";
-                OpenEnd.Content = "إيقاف";
-                StartClock.Text = Text.Clock(state.TimerEnds!.Value);
-                break;
-            case View.Open:
-                OpenTitle.Text = "مدة الحضور";
-                OpenRow.Text = "وقت البدء";
-                OpenEnd.Content = "إنهاء الدوام";
-                StartClock.Text = Text.Clock(state.ActiveStart!.Value);
-                break;
-            case View.Nudge or View.Ask:
-                NudgeText.Text = askingFinish ? "نسيت تنهي الدوام؟" : "نسيت تبدأ الحضور؟";
-                NudgeTime.Text = AskClock.Text = Text.Clock(proposal);
-                AskTitle.Text = NudgeText.Text;
-                AskDetail.Text = askingFinish
-                    ? $"دوام {Text.DayName(state.ActiveStart!.Value)} لسه مفتوح، وآخر نشاط {Text.Clock(attendance.SuggestedFinish())}"
-                    : $"الجهاز اتفتح {Text.Clock(state.FirstSeen!.Value)}، نبدأ من إمتى؟";
-                AskYes.Content = (askingFinish ? "أنهيه " : "ابدأ من ") + Text.Clock(proposal);
-                AskNo.Content = askingFinish ? "بعدين" : "مش النهارده";
-                break;
-            case View.Done:
-                var day = finished!.Start.Date;
-                var total = attendance.Days().Single(d => d.Date == day);
-                DoneTitle.Text = day == DateTime.Today ? "حضرت النهارده" : "حضرت يوم " + Text.DayName(day);
-                DoneTotal.Text = Text.Duration(total.Worked);
-                DoneRange.Text = $"من {Text.Clock(total.First)} إلى {Text.Clock(total.Last)}";
-                break;
+            var item = new MenuItem { Header = text };
+            item.Click += (_, _) => onClick();
+            return item;
         }
+        menu.Items.Add(Item("الإعدادات", () => OpenSettings(id, false)));
+        menu.Items.Add(Item("تذكير جديد", () => OpenSettings(id, true)));
+        var play = new MenuItem { Header = "شغّل مشهد" };
+        menu.Items.Add(play);
+        menu.Opened += (_, _) =>
+        {
+            play.Items.Clear();
+            foreach (var (name, act) in world?.SceneMenu(id) ?? []) play.Items.Add(Item(name, act));
+            play.IsEnabled = play.Items.Count > 0;
+        };
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("السجل", () => new LogWindow(hub.Attendance.Days()).Show()));
+        menu.Items.Add(Item("تصدير Excel", () => Export(hub)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("خروج", Close));
+        return menu;
     }
 
-    // ---- Menu ----
-
-    void OpenLog(object s, RoutedEventArgs e) => new LogWindow(attendance.Days()).Show();
-
-    void Export(object s, RoutedEventArgs e)
+    void OpenSettings(int id, bool reminder)
     {
-        var days = attendance.Days();
-        if (days.Count == 0) { MessageBox.Show("السجل لسه فاضي.", Title); return; }
+        if (settings is null)
+        {
+            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate);
+            settings.Closed += (_, _) => settings = null;
+            settings.Show();
+        }
+        if (reminder) settings.NewReminder(id); else settings.ShowWidget(id);
+        settings.Activate();
+    }
+
+    public static void Export(Hub hub)
+    {
+        const string title = "Attendance Island";
+        var days = hub.Attendance.Days();
+        if (days.Count == 0) { MessageBox.Show("السجل لسه فاضي.", title); return; }
         var dialog = new SaveFileDialog { Filter = "Excel|*.xlsx", FileName = $"Attendance {Text.Date(DateTime.Today)}.xlsx" };
         if (dialog.ShowDialog() != true) return;
-        settings = store.LoadSettings();
-        try { Excel.Write(dialog.FileName, days, settings); }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+        try { Excel.Write(dialog.FileName, days, hub.Settings); }
+        catch (Exception x) when (x is System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show("الملف ما اتحفظش. لو مفتوح في Excel اقفله وجرّب تاني.\n" + x.Message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("الملف ما اتحفظش. لو مفتوح في Excel اقفله وجرّب تاني.\n" + x.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
-    void OpenSettings(object s, RoutedEventArgs e)
-    {
-        MessageBox.Show("هيفتح ملف الإعدادات: الاسم وQID للتصدير، وأيام ومواعيد التذكير.\nتعديل التذكير بيشتغل بعد إعادة تشغيل الويدجت.", Title);
-        Process.Start("notepad.exe", [store.SettingsPath]);
-    }
+    public void PlayScene(int scene) => world?.SceneMenu(1).ElementAtOrDefault(scene).Play?.Invoke();
 
-    void ToggleAutostart(object s, RoutedEventArgs e) => App.Autostart = AutostartItem.IsChecked;
-    public void Celebrate(Blast blast, string text, bool sound) => Celebration.Run(this, blast, text, sound);
-    public void PlayScene(int scene) => world?.Play(scene);
-
-    // ---- Animals ----
+    // ---- The world ----
 
     /// <summary>The middle of the island's top edge.</summary>
-    Point IslandTop => new(Left + Width / 2, Top + Island.Margin.Top);
+    Point IslandTop => new(Left + Width / 2, Top + Above);
 
     void Later(Action action) => Dispatcher.BeginInvoke(action, DispatcherPriority.Background);
 
     void BuildWorld()
     {
         world?.Close();
-        world = null;
-        PlayItem.Items.Clear();
-        PlayItem.IsEnabled = state.ShowPet;
-        if (!state.ShowPet) return;
         KeepHeadroom();
-        world = new World(this, attendance.State, () => Island.ActualWidth, IslandTop, Save);
-        world.Feel(mood, alert?.Text);
-        foreach (var (name, i) in world.SceneNames.Select((name, i) => (name, i)))
-        {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => PlayScene(i);
-            PlayItem.Items.Add(item);
-        }
-    }
-
-    void ScreensChanged(object? s, EventArgs e) => Later(() => { PlaceOnScreen(); BuildWorld(); });
-
-    void TogglePet(object s, RoutedEventArgs e)
-    {
-        state.ShowPet = PetItem.IsChecked;
-        BuildWorld();
-        Save();
-    }
-
-    void Customize(object s, RoutedEventArgs e)
-    {
-        var screens = Screens.All();
-        if (new CustomizeWindow(state, screens.Count, Screens.Nearest(screens, IslandTop), Celebrate).ShowDialog() != true) return;
-        if (state.Tool != Tool.Focus) state.TimerEnds = null;
-        Save();
-        Show(alert is null ? Resting : View.Nudge);
+        world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save);
+        hub.OnScreen = [.. world.Islands];
         Tick();
-        BuildWorld();
     }
 
-    /// <summary>Leave the animal enough sky: at the very top of the screen its jumps would be cut off.</summary>
+    void ScreensChanged(object? s, EventArgs e) => Later(() => { PlaceOnScreen(); MakeIsland(); BuildWorld(); });
+
+    /// <summary>Leave the animals enough sky: at the very top of the screen their jumps would be cut off.</summary>
     void KeepHeadroom()
     {
+        if (!hub.Config.ShowPets && island.Config.Sky == SkyMode.Off) return;
         var screens = Screens.All();
         var area = screens[Screens.Nearest(screens, IslandTop)].Area;
-        Top = Math.Max(Top, area.Top + Spot.MinHeadroom - Island.Margin.Top);
+        Top = Math.Max(Top, area.Top + Spot.HeadroomFor(island.Config) - Above);
     }
-
-    void Quit(object s, RoutedEventArgs e) => Close();
-
-    // ---- Window ----
 
     void PlaceOnScreen()
     {
         var work = SystemParameters.WorkArea;
-        Left = state.Left ?? work.Left + (work.Width - Width) / 2;
-        Top = state.Top ?? work.Top;
+        Left = (state.Middle ?? work.Left + work.Width / 2) - Width / 2;
+        Top = (state.Above ?? work.Top) - Above;
         if (Screens.All().Any(s => s.Area.Contains(new Point(IslandTop.X, IslandTop.Y + 20)))) return;
         Left = work.Left + (work.Width - Width) / 2;
         Top = work.Top;
-    }
-
-    void DragIfMoved(object s, MouseEventArgs e)
-    {
-        if (pressedAt is not { } from || e.LeftButton != MouseButtonState.Pressed) return;
-        var move = e.GetPosition(this) - from;
-        if (Math.Abs(move.X) < 6 && Math.Abs(move.Y) < 6) return;
-        pressedAt = null;
-        Mouse.Capture(null); // cancels the button press, so a drag is never a click
-        DragMove();
-        if (state.ShowPet) KeepHeadroom();
-        state.Left = Left;
-        state.Top = Top;
-        Save();
     }
 
     [StructLayout(LayoutKind.Sequential)]

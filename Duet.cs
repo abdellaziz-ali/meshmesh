@@ -1,31 +1,35 @@
 using System.Collections;
-using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace AttendanceIsland;
 
-/// <summary>Scenes that leave the platform: journeys across the screens, and two animals on two screens.</summary>
-public class Duet(World world, Pet first, Pet? second) : Director(world)
+/// <summary>Scenes that leave the platform: journeys across the screens, and the animals of two neighbouring screens.</summary>
+public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(world, cast)
 {
     public record Piece(string Name, bool ForTwo, Func<Duet, IEnumerator> Play);
 
-    public const string Tour = "تنقّل على المنصات";
+    public const string Tour = "تنقّل على المنصات", VisitName = "زيارة";
     public static readonly Piece[] Pieces =
     [
         new(Tour, false, d => d.Travel(d.HopTo)),
         new("العنكبوت الخارق", false, d => d.Spider()),
-        new("زيارة", true, d => d.Visit()),
+        new(VisitName, true, d => d.Visit()),
         new("هدايا", true, d => d.Gifts()),
         new("حرب كور التلج", true, d => d.War()),
         new("ماتش تنس", true, d => d.Tennis()),
     ];
 
-    readonly Animal a = first.Animal, b = second?.Animal ?? first.Animal; // b is only used in scenes for two
+    readonly Animal a = cast[0].Animal, b = cast[two ? 1 : 0].Animal; // b is only used in scenes for two
+    readonly Pet[] crowd = cast[(two ? 2 : 1)..];
 
-    public bool Has(Pet p) => p == first || p == second;
-    protected override Spot Here => a.At;
+    public override bool Trip => true;
 
-    double Way(Actor from, Actor to) => Math.Sign(world.Row(to) - world.Row(from));
+    /// <summary>The others make room, watch, and come back.</summary>
+    protected override IEnumerator Play()
+    {
+        if (piece.Name is not ("زيارة" or "حرب كور التلج")) yield return Aside(crowd);
+        yield return piece.Play(this);
+        yield return Back(Cast.Where(p => p.Animal.At == p.Home));
+    }
 
     void Greet()
     {
@@ -33,134 +37,6 @@ public class Duet(World world, Pet first, Pet? second) : Director(world)
         Tag(b);
         double way = Way(a, b);
         (a.Face, b.Face) = (way, -way);
-    }
-
-    IEnumerator Both(IEnumerator one, IEnumerator two)
-    {
-        bool busy = true;
-        IEnumerator Marked() { yield return two; busy = false; }
-        Also(Marked());
-        yield return one;
-        while (busy) yield return null;
-    }
-
-    // ---- Ways to travel ----
-
-    /// <summary>From one platform to another place over small steps that appear on the way.</summary>
-    IEnumerator HopTo(Animal cat, double goal)
-    {
-        double way = Math.Sign(goal - world.Row(cat));
-        yield return Walk(cat, way * cat.At.Reach, 70);
-        double from = world.Row(cat);
-        int steps = Math.Max(2, (int)Math.Round(Math.Abs(goal - from) / 165));
-        Actor? under = null;
-        for (int i = 1; i <= steps; i++)
-        {
-            double x = from + (goal - from) * i / steps, y = 0;
-            Actor? next = null;
-            if (i < steps)
-            {
-                // Keep whole steps on one screen.
-                var spot = world.SpotAt(x);
-                x = Math.Clamp(x, spot.Offset + 40, spot.Offset + spot.Area.Width - 40);
-                double low = Math.Max(-90, spot.Floor);
-                y = R(low, Math.Max(low + 30, Math.Min(10, spot.Headroom - 90)));
-                next = Enter(new Actor(58, 11, 5, Draw.Step) { Free = true, Floating = true }, 0, y - 11);
-                world.MoveTo(next, x);
-                Also(Grow(next, 0.1, 1, 0.18));
-                yield return Wait(0.1);
-            }
-            Also(Leave(under));
-            yield return Fly(cat, x, y, 0.5, 46, Chance(20) ? way * 360 : 0);
-            under = next;
-            if (next is not null) Also(Dip(next));
-            if (Chance(20)) Say(cat, Pick("♪", "♥", "!"), Pick(Pink, Amber, Green));
-            yield return Wait(0.06);
-        }
-        Land(cat);
-
-        IEnumerator Dip(Actor step)
-        {
-            double y = step.Y, feet = cat.Y - y;
-            for (double t = 0; t < 0.2; t += dt)
-            {
-                step.Y = y - Math.Sin(Math.PI * t / 0.2) * 5;
-                if (!cat.Airborne) cat.Y = step.Y + feet;
-                yield return null;
-            }
-            step.Y = y;
-        }
-        IEnumerator Leave(Actor? step)
-        {
-            if (step is null) yield break;
-            yield return Wait(0.15);
-            for (double t = 0; t < 0.4; t += dt) { step.Y -= 160 * dt; step.Art.Opacity = 1 - t / 0.4; yield return null; }
-            Exit(step);
-        }
-    }
-
-    IEnumerator SwingTo(Animal cat, double goal)
-    {
-        double way = Math.Sign(goal - world.Row(cat));
-        yield return Walk(cat, way * cat.At.Reach, 90);
-        var end = world.SpotAt(goal);
-        while (true)
-        {
-            var spot = cat.At;
-            double exit = spot == end ? goal - way * 60 : way > 0 ? spot.Offset + spot.Area.Width - 45 : spot.Offset + 45;
-            double gap = (exit - world.Row(cat)) * way;
-            if (gap > 130)
-            {
-                int swings = Math.Max(1, (int)Math.Round(gap / 290));
-                for (int i = 0; i < swings; i++) yield return Swing(cat, way, gap / swings);
-            }
-            if (spot == end) break;
-            var next = world.Spots[world.Spots.IndexOf(spot) + (int)way];
-            yield return Fly(cat, way > 0 ? next.Offset + 45 : next.Offset + next.Area.Width - 45, cat.Y, 0.25, 14);
-        }
-        yield return Fly(cat, goal, 0, 0.55, 60, way * 360);
-        Land(cat);
-        cat.Face = way;
-    }
-
-    /// <summary>One swing on a thread: a short leap, then a quarter circle under the anchor.</summary>
-    IEnumerator Swing(Animal cat, double way, double width)
-    {
-        const double hand = 24, open = 0.8;
-        double top = Math.Min(cat.At.Headroom, 225), half = width * 0.42, length = half / Math.Sin(open);
-        double start = world.Row(cat) + way * width * 0.16;
-        yield return Fly(cat, start, Math.Max(top - length * Math.Cos(open) - hand, cat.At.Floor), 0.2, 14);
-        var web = Web(cat);
-        double anchor = start + way * half;
-        cat.Airborne = true;
-        for (double t = 0; t < 0.62; t += dt)
-        {
-            double angle = open * Math.Sin(Math.PI / 3 * (2 * t / 0.62 - 1)) / Math.Sin(Math.PI / 3);
-            world.MoveTo(cat, anchor + way * length * Math.Sin(angle));
-            cat.Y = Math.Max(top - length * Math.Cos(angle) - hand, cat.At.Floor);
-            cat.Angle = -way * angle * 35;
-            Pull(web, cat, hand, world.Row(cat), anchor, top);
-            yield return null;
-        }
-        cat.Angle = 0;
-        Exit(web);
-    }
-
-    Actor Web(Animal cat)
-    {
-        var web = Enter(new Actor(0, 0, 9) { Free = true, Floating = true }, at: cat.At);
-        web.Art.Children.Add(new Line { Stroke = Draw.Paint("#B4B2A9"), StrokeThickness = 1.8 });
-        web.Art.Children.Add(new Path { Stroke = Draw.Paint("#B4B2A9"), StrokeThickness = 1.2, Data = Geometry.Parse("M -7,0 L 7,0 M 0,0 L -5,6 M 0,0 L 5,6 M 0,0 L 0,7"), RenderTransform = new TranslateTransform() });
-        return web;
-    }
-
-    void Pull(Actor web, Animal cat, double hand, double x, double anchorX, double anchorY)
-    {
-        (web.At, web.X, web.Y) = (cat.At, x - cat.At.Offset - cat.At.Middle, cat.Y + hand);
-        var line = (Line)web.Art.Children[0];
-        (line.X2, line.Y2) = (anchorX - x, web.Y - anchorY);
-        var knot = (TranslateTransform)web.Art.Children[1].RenderTransform;
-        (knot.X, knot.Y) = (line.X2, line.Y2);
     }
 
     // ---- One animal ----
@@ -207,7 +83,7 @@ public class Duet(World world, Pet first, Pet? second) : Director(world)
         a.Dress(Draw.SpiderSuit);
         yield return Jump(a, 132, flip: true);
         yield return Wait(0.4);
-        if (second is null) yield return Travel(SwingTo);
+        if (!two) yield return Travel(SwingTo);
         else
         {
             var home = a.At;
@@ -252,19 +128,32 @@ public class Duet(World world, Pet first, Pet? second) : Director(world)
 
     IEnumerator Visit()
     {
+        // Sometimes a friend comes along.
+        var friend = Chance(50) ? crowd.FirstOrDefault(p => p.Home == Cast[0].Home) : null;
+        var hosts = Cast.Where(p => p.Home == Cast[1].Home).ToArray();
         Greet();
         Say(a, "♪", Green);
         var home = a.At;
         double way = Way(a, b);
-        Also(Walk(b, way * 20, 40));
-        yield return HopTo(a, world.Row(b.At, -way * b.At.Reach));
+        Also(Spread([.. hosts.Select(p => p.Animal)], way * 20, b.At.Reach - 20));
+        double door = world.Row(b.At, -way * b.At.Reach), back = world.Row(home, way * home.Reach);
+        if (friend is null) yield return HopTo(a, door);
+        else yield return Both(HopTo(a, door), After(1.6, HopTo(friend.Animal, door)));
         b.Face = -way;
         Tag(b);
         Tag(a);
         yield return Wait(0.5);
-        yield return PlayTogether(way > 0 ? a : b, way > 0 ? b : a);
-        Say(b, "باي", Blue);
-        yield return HopTo(a, world.Row(home, way * home.Reach));
+        Animal[] all = [a, .. friend is null ? [] : new[] { friend.Animal }, .. hosts.Select(p => p.Animal)];
+        if (all.Length == 2) yield return PlayTogether(way > 0 ? a : b, way > 0 ? b : a);
+        else
+        {
+            yield return Spread(all, 0, b.At.Reach - 6);
+            yield return PassBall(all);
+            yield return Dance(all, 3);
+        }
+        foreach (var p in hosts) Say(p.Animal, "باي", Blue);
+        if (friend is null) yield return HopTo(a, back);
+        else yield return Both(HopTo(a, back), After(1.6, HopTo(friend.Animal, back)));
         Say(a, "♥", Pink);
         yield return Jump(a, 110);
     }
@@ -345,54 +234,71 @@ public class Duet(World world, Pet first, Pet? second) : Director(world)
         }
     }
 
+    /// <summary>Everyone on one platform against everyone on the other. A team shares its lives.</summary>
     IEnumerator War()
     {
         Greet();
         double way = Way(a, b);
-        yield return Both(Walk(a, way * (a.At.Reach - 34), 70), Walk(b, -way * (b.At.Reach - 34), 70));
-        (a.Face, b.Face) = (way, -way);
+        Animal[] Team(Animal captain, Pet pet) => [captain, .. crowd.Where(p => p.Home == pet.Home).Select(p => p.Animal)];
+        Animal[] ours = Team(a, Cast[0]), theirs = Team(b, Cast[1]);
+        IEnumerator Line(Animal[] team, double side)
+        {
+            double room = team[0].At.Reach * 2 - 34, step = team.Length > 1 ? Math.Min(44, room / (team.Length - 1)) : 0;
+            for (int i = 1; i < team.Length; i++) Also(Walk(team[i], side * (team[0].At.Reach - 34 - step * i), 70));
+            yield return Walk(team[0], side * (team[0].At.Reach - 34), 70);
+            yield return Wait(0.5);
+            foreach (var x in team) x.Face = side;
+        }
+        yield return Both(Line(ours, way), Line(theirs, -way));
         var fortA = Enter(new Actor(26, 17, 14, Draw.Fort), way * (a.At.Reach - 6), -17, a.At);
         var fortB = Enter(new Actor(26, 17, 14, Draw.Fort), -way * (b.At.Reach - 6), -17, b.At);
         yield return Both(Rise(fortA), Rise(fortB));
         Say(a, "!", Red);
         Say(b, "!", Red);
 
-        var lives = new Dictionary<Animal, int> { [a] = a.Lives, [b] = b.Lives };
-        var signs = new Dictionary<Animal, Sign> { [a] = Enter(new Sign(""), at: a.At), [b] = Enter(new Sign(""), at: b.At) };
-        void Score() { foreach (var (cat, sign) in signs) sign.Text = $"{cat.Name}  {new string('♥', lives[cat])}{new string('♡', cat.Lives - lives[cat])}"; }
-        IEnumerator Keep() { while (true) { foreach (var (cat, sign) in signs) Follow(sign, cat); yield return null; } }
+        int Full(Animal[] team) => Math.Min(9, team[0].Lives + 2 * (team.Length - 1));
+        var lives = new Dictionary<Animal[], int> { [ours] = Full(ours), [theirs] = Full(theirs) };
+        var signs = new Dictionary<Animal[], Sign> { [ours] = Enter(new Sign(""), at: a.At), [theirs] = Enter(new Sign(""), at: b.At) };
+        void Score() { foreach (var (team, sign) in signs) sign.Text = $"{team[0].Name}{(team.Length > 1 ? " وفريقه" : "")}  {new string('♥', lives[team])}{new string('♡', Full(team) - lives[team])}"; }
+        IEnumerator Keep() { while (true) { foreach (var (team, sign) in signs) Follow(sign, team[0]); yield return null; } }
         Score();
         Also(Keep());
         yield return Wait(0.6);
 
         // Both throw at will until one runs out of lives.
-        yield return Both(Attack(a, b), Attack(b, a));
-        var (winner, loser) = lives[a] > 0 ? (a, b) : (b, a);
-        loser.Hold(Draw.WhiteFlag);
+        yield return Both(Attack(ours, theirs), Attack(theirs, ours));
+        var (winners, losers) = lives[ours] > 0 ? (ours, theirs) : (theirs, ours);
+        losers[0].Hold(Draw.WhiteFlag);
         yield return Wait(0.5);
-        var clothes = winner.Outfit;
-        winner.Dress(Draw.Crown);
-        for (int i = 0; i < 2; i++) { Burst(winner, 12, 110, Pink, Amber, Green, Blue); yield return Jump(winner, 130, flip: true); }
+        var clothes = winners[0].Outfit;
+        winners[0].Dress(Draw.Crown);
+        for (int i = 0; i < 2; i++)
+        {
+            Burst(winners[0], 12, 110, Pink, Amber, Green, Blue);
+            foreach (var x in winners[1..]) Also(Jump(x, 110));
+            yield return Jump(winners[0], 130, flip: true);
+        }
         yield return Wait(0.5);
         // No hard feelings.
-        loser.Hold(null);
-        for (int i = 0; i < 3; i++) { Say(winner, "♥", Pink); yield return Wait(0.3); Say(loser, "♥", Pink); yield return Wait(0.4); }
+        losers[0].Hold(null);
+        for (int i = 0; i < 3; i++) { Say(Pick(winners), "♥", Pink); yield return Wait(0.3); Say(Pick(losers), "♥", Pink); yield return Wait(0.4); }
         Also(Sink(fortA));
         yield return Sink(fortB);
-        winner.Dress(clothes);
+        winners[0].Dress(clothes);
 
-        IEnumerator Attack(Animal from, Animal to)
+        IEnumerator Attack(Animal[] from, Animal[] to)
         {
             yield return Wait(R(0, 0.5));
-            while (lives[a] > 0 && lives[b] > 0)
+            while (lives[ours] > 0 && lives[theirs] > 0)
             {
-                yield return Throw(from, to);
+                yield return Throw(Pick(from), to);
                 yield return Wait(R(0, 0.3));
             }
         }
 
-        IEnumerator Throw(Animal from, Animal to)
+        IEnumerator Throw(Animal from, Animal[] team)
         {
+            var to = Pick(team);
             double aim = Way(from, to);
             bool hit = Chance(75);
             double flight = Math.Clamp(Math.Abs(world.Row(to) - world.Row(from)) / 1700, 0.6, 1.3);
@@ -404,10 +310,10 @@ public class Duet(World world, Pet first, Pet? second) : Director(world)
             yield return Fly(shot, world.Row(to) + (hit ? 0 : aim * 60), hit ? 10 : 16, flight, 70, aim * 720);
             Burst(shot, 12, 90, splash, "#FFFFFF");
             Exit(shot);
-            if (lives[a] == 0 || lives[b] == 0) yield break; // it is over already
+            if (lives[ours] == 0 || lives[theirs] == 0) yield break; // it is over already
             if (hit)
             {
-                lives[to]--;
+                lives[team]--;
                 Score();
                 var ghost = new System.Windows.Controls.Canvas();
                 Draw.Ghost(ghost);

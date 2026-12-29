@@ -100,85 +100,104 @@ public static class Screens
 }
 
 /// <summary>
-/// One screen's share of the stage: a see-through strip as wide as the screen, with a platform to stand on.
-/// On the home screen the platform is the island itself. Empty parts of the strip let clicks through.
+/// One screen's share of the stage: a see-through strip as wide as the screen, with an island to stand on.
+/// The main island has its own window and only lies over the strip. Empty parts of the strip let clicks through.
 /// </summary>
 public class Spot
 {
-    const double Up = 230, Down = 200, PlatformWidth = 210;
+    const double Up = 230, Down = 240;
     /// <summary>Least room above a platform, so that an animal, its hat and its name always fit.</summary>
     public const double MinHeadroom = 84;
+    /// <summary>A giraffe needs more.</summary>
+    public static double HeadroomFor(WidgetConfig w) => w.Pets.Any(p => p.Species == Species.Giraffe) ? 104 : MinHeadroom;
 
     public readonly string Name;
     public readonly Rect Area;
     public readonly double Offset;
+    public readonly IslandView Island;
+    public readonly bool Home;
     public readonly Canvas Behind = new(), Front = new();
+    public readonly Weather Weather;
     public double Middle, Headroom;
-    readonly Func<double>? islandWidth;
-    readonly Canvas root = new() { FlowDirection = FlowDirection.LeftToRight };
+    internal readonly Canvas Root = new() { FlowDirection = FlowDirection.LeftToRight };
     readonly Window window;
-    readonly Border? platform;
-    readonly TextBlock label = new() { Foreground = Brushes.White, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="offset">Where this screen starts when all screens are laid side by side.</param>
-    /// <param name="islandWidth">Set on the home screen only.</param>
-    public Spot(Window owner, Screens.Info screen, double offset, Func<double>? islandWidth)
+    public Spot(Window owner, Screens.Info screen, double offset, IslandView island, bool home)
     {
-        (Name, Area, Offset, this.islandWidth) = (screen.Name, screen.Area, offset, islandWidth);
+        (Name, Area, Offset, Island, Home) = (screen.Name, screen.Area, offset, island, home);
         // Things on a platform rise from behind it, so that layer ends at the ground.
         Behind.Clip = new RectangleGeometry(new Rect(0, 0, Area.Width, Up));
-        root.Children.Add(Behind);
-        if (islandWidth is null)
+        Root.Children.Add(Behind);
+        if (!Home)
         {
-            platform = new Border
-            {
-                Width = PlatformWidth, Height = 26, CornerRadius = new CornerRadius(13), Background = Brushes.Black,
-                BorderBrush = Draw.Paint("#333333"), BorderThickness = new Thickness(1), Child = label, Cursor = Cursors.SizeAll,
-            };
-            root.Children.Add(platform);
-            Point grip = default;
-            platform.MouseLeftButtonDown += (_, e) => { grip = e.GetPosition(platform); platform.CaptureMouse(); };
-            platform.MouseLeftButtonUp += (_, _) => { platform.ReleaseMouseCapture(); Moved?.Invoke(); };
-            platform.MouseMove += (_, e) =>
-            {
-                if (!platform.IsMouseCaptured) return;
-                var move = e.GetPosition(platform) - grip;
-                Put(Middle + move.X, Headroom + move.Y);
-            };
+            Root.Children.Add(island);
+            island.SizeChanged += (_, _) => PlaceIsland();
+            island.Dragged += Drag;
         }
-        root.Children.Add(Front);
+        Root.Children.Add(Front);
         window = new Window
         {
             Owner = owner, Title = "Animal stage", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null,
             Topmost = true, ShowInTaskbar = false, ShowActivated = false, ResizeMode = ResizeMode.NoResize, Focusable = false,
-            Left = Area.Left, Width = Area.Width, Height = Up + Down, Content = root, FontFamily = new FontFamily("Segoe UI"),
+            Left = Area.Left, Width = Area.Width, Height = Up + Down, Content = Root, FontFamily = new FontFamily("Segoe UI"),
         };
         window.SourceInitialized += (_, _) => WindowStyles.Add(window, WindowStyles.ToolWindow | WindowStyles.NoActivate);
+        Weather = new Weather(owner, this);
+    }
+
+    void Drag()
+    {
+        var from = Mouse.GetPosition(Root);
+        double middle = Middle;
+        void Follow(object s, MouseEventArgs e)
+        {
+            var move = e.GetPosition(Root) - from;
+            Put(middle + move.X, Headroom + move.Y); // the strip itself moves up and down
+        }
+        void Drop(object s, MouseEventArgs e)
+        {
+            Island.MouseMove -= Follow;
+            Island.LostMouseCapture -= Drop;
+            Island.MouseLeftButtonUp -= Drop;
+            Island.ReleaseMouseCapture();
+            Moved?.Invoke();
+        }
+        if (!Island.CaptureMouse()) return;
+        Island.MouseMove += Follow;
+        Island.LostMouseCapture += Drop;
+        Island.MouseLeftButtonUp += Drop;
     }
 
     /// <summary>The user finished dragging this platform.</summary>
     public event Action? Moved;
 
-    public bool Home => platform is null;
-    public double Width => islandWidth?.Invoke() ?? PlatformWidth;
+    public double Width => Island.PillWidth;
     public double Reach => Math.Max(10, Width / 2 - 26);
     /// <summary>Lowest height, below the ground, that is still on the screen and on the stage.</summary>
-    public double Floor => -Math.Min(Down - 30, Area.Height - Headroom - 30);
-    public string Label { set => label.Text = value; }
+    public double Floor => -Math.Min(170, Area.Height - Headroom - 30);
 
-    public void Show() => window.Show();
-    public void Close() => window.Close();
+    public void Show() { Weather.Show(); window.Show(); }
+    public void Close() { Weather.Close(); window.Close(); }
 
     public void Put(double middle, double headroom)
     {
         Middle = Math.Clamp(middle, Width / 2, Math.Max(Width / 2, Area.Width - Width / 2));
-        Headroom = Home ? headroom : Math.Clamp(headroom, MinHeadroom, Math.Max(MinHeadroom, Area.Height - 40));
+        Headroom = Home ? headroom : Math.Clamp(headroom, HeadroomFor(Island.Config), Math.Max(HeadroomFor(Island.Config), Area.Height - 48));
         double top = Area.Top + Headroom - Up;
         if (window.Top != top) window.Top = top;
         // Never spill onto a screen above or below this one.
         double hidden = Math.Max(0, Up - Headroom);
-        root.Clip = new RectangleGeometry(new Rect(0, hidden, Area.Width, Math.Max(0, Math.Min(Up + Down, Up - Headroom + Area.Height) - hidden)));
-        if (platform is not null) Set(platform, -PlatformWidth / 2, 0);
+        Root.Clip = new RectangleGeometry(new Rect(0, hidden, Area.Width, Math.Max(0, Math.Min(Up + Down, Up - Headroom + Area.Height) - hidden)));
+        PlaceIsland();
+        Weather.Follow();
+    }
+
+    void PlaceIsland()
+    {
+        if (Home) return;
+        Canvas.SetLeft(Island, Middle - Island.PillWidth / 2);
+        Canvas.SetTop(Island, Up);
     }
 
     /// <summary>Place art with x measured from the platform's middle and y from the ground up.</summary>
@@ -204,39 +223,47 @@ public static class WindowStyles
 }
 
 /// <summary>All the screens as one row, the animals that live there, and the clock that moves them.</summary>
-public class World
+public partial class World
 {
     class Particle { public required UIElement Art; public required Spot At; public double X, Y, Vx, Vy, Pull, Life, Age, Low; }
+    record Plan(string Name, Pet[] Cast, bool Trip, Func<Act> Make);
 
     public readonly List<Spot> Spots = [];
+    /// <summary>A single animal and several platforms: it travels between them.</summary>
     public readonly bool Roaming;
     public double Clock, Dt;
     readonly List<Pet> pets = [];
     readonly List<Actor> actors = [];
     readonly List<Particle> particles = [];
     readonly DispatcherTimer timer = new(DispatcherPriority.Render);
-    readonly List<(string Name, Action Play)> menu = [];
-    Duet? duet;
-    (Duet.Piece Piece, Pet A, Pet? B)? planned;
-    double nextDuet = 40;
+    readonly List<Act> acts = [];
+    readonly List<Plan> plans = [];
+    readonly Dictionary<Spot, double> nextGroup = [];
+    readonly Dictionary<Spot, (Mood Mood, string? Notice)> feelings = [];
+    double nextTrip = 40;
     DateTime last = DateTime.UtcNow;
-    Mood mood;
-    string? notice;
     bool away, resting, closed;
 
-    public World(Window owner, State state, Func<double> islandWidth, Point island, Action save)
+    /// <param name="main">The island that lies on the main window, whose top middle is at <paramref name="island"/>.</param>
+    /// <param name="others">Makes the islands of the other screens.</param>
+    public World(Window owner, Config config, State state, IslandView main, Point island, Func<WidgetConfig, IslandView> others, Action save)
     {
         var screens = Screens.All();
         int home = Screens.Nearest(screens, island);
-        if (state.Screens == ScreenMode.One) { screens = [screens[home]]; home = 0; }
-        Roaming = state.Screens == ScreenMode.Roam && screens.Count > 1;
+        var widgets = config.For(screens.Count);
 
         double offset = 0;
-        for (int i = 0; i < screens.Count; i++)
+        for (int i = 0, other = 1; i < screens.Count; i++)
         {
-            var spot = new Spot(owner, screens[i], offset, i == home ? islandWidth : null);
+            var widget = i == home ? widgets[0] : widgets[other++];
+            if (!widget.Shown) continue;
+            var spot = new Spot(owner, screens[i], offset, i == home ? main : others(widget), i == home);
             offset += spot.Area.Width;
             Spots.Add(spot);
+            spot.Weather.Mode = widget.Sky;
+            spot.Island.Felt += (mood, text) => Feel(spot, mood, text);
+            feelings[spot] = (Mood.Normal, null);
+            nextGroup[spot] = 12 + Random.Shared.NextDouble() * 10;
             if (spot.Home) continue;
             var saved = state.Platforms.GetValueOrDefault(spot.Name);
             spot.Put(saved?.Middle ?? spot.Area.Width / 2, saved?.Top ?? 90);
@@ -244,29 +271,54 @@ public class World
         }
         MoveIsland(island);
 
-        // The first animal lives on the island.
-        foreach (var spot in Spots.OrderByDescending(s => s.Home))
+        if (config.ShowPets)
         {
-            if (!spot.Home && state.Screens != ScreenMode.Each) continue;
-            int i = pets.Count;
-            var pet = new Pet(this, new Animal(state.AnimalOf(i), i, state.NameOf(i)) { At = spot }, spot, hasNeighbours: state.Screens == ScreenMode.Each && Spots.Count > 1);
-            spot.Label = pet.Animal.Name;
-            pets.Add(pet);
+            var living = Spots.Select(s => (Spot: s, s.Island.Config.Pets)).ToList();
+            Roaming = living.Sum(l => l.Pets.Count) == 1 && Spots.Count > 1;
+            foreach (var (spot, mates) in living)
+                for (int i = 0; i < mates.Count; i++)
+                {
+                    string name = string.IsNullOrWhiteSpace(mates[i].Name) ? WidgetConfig.NameFor(pets.Count) : mates[i].Name.Trim();
+                    pets.Add(new Pet(this, new Animal(mates[i].Species, pets.Count, name) { At = spot }, spot, i, mates.Count));
+                }
+            foreach (var p in pets) p.Animal.X = p.Lane;
         }
 
-        foreach (var (name, play) in pets[0].Scenes) menu.Add((name, () => { StopDuet(pets[0]); pets[0].Play(play); }));
-        foreach (var piece in Pieces) menu.Add((piece.Name, () => { StopDuet(); Perform(Cast(piece)); }));
-
         timer.Tick += (_, _) => Step();
-        foreach (var spot in Spots) spot.Show();
+        foreach (var spot in Spots) { spot.Show(); Feel(spot, spot.Island.Mood, spot.Island.Notice); }
         Wake();
     }
 
-    public IReadOnlyList<string> SceneNames => [.. menu.Select(m => m.Name)];
-    public void Play(int scene) => menu[scene % menu.Count].Play();
-    public Spot Home => Spots.Single(s => s.Home);
+    /// <summary>What the animals of one island can be asked to do.</summary>
+    public List<(string Name, Action Play)> SceneMenu(int island)
+    {
+        var menu = new List<(string, Action)>();
+        if (Spots.FirstOrDefault(s => s.Island.Id == island) is not { } spot || Living(spot) is not { Length: > 0 } mates) return menu;
+        var star = mates[0];
+        foreach (var (name, play) in star.Scenes)
+            menu.Add((name, mates.Length == 1 ? () => { Interrupt(mates); star.Play(play); } : () => Begin(new Plan(name, mates, false, () => new Group(this, mates, g => g.Star(play))))));
+        foreach (var piece in Group.Pieces.Where(p => p.Fits(mates))) menu.Add((piece.Name, () => Begin(Together(spot, piece))));
+        foreach (var piece in Trips) menu.Add((piece.Name, () => { if (Cast(piece, spot) is { } plan) Begin(plan); }));
+        return menu;
+    }
 
-    /// <summary>The island was dragged. False when it is now on another screen and the world must be rebuilt.</summary>
+    /// <summary>Colours, sizes and weather that changed while the animals stay.</summary>
+    public void Restyle()
+    {
+        foreach (var spot in Spots)
+        {
+            spot.Island.Restyle();
+            spot.Weather.Mode = spot.Island.Config.Sky;
+        }
+        Wake();
+    }
+
+    public Spot Home => Spots.Single(s => s.Home);
+    public IEnumerable<int> Islands => Spots.Select(s => s.Island.Id);
+    public IEnumerable<IslandView> Views => Spots.Select(s => s.Island);
+    Pet[] Living(Spot spot) => pets.Where(p => p.Home == spot).ToArray();
+
+    /// <summary>The main island was dragged. False when it is now on another screen and the world must be rebuilt.</summary>
     public bool MoveIsland(Point top)
     {
         var screens = Screens.All();
@@ -282,34 +334,36 @@ public class World
         foreach (var spot in Spots) spot.Close();
     }
 
-    /// <summary>With a text, the animals on every screen hold it up; without one, only the island's animal reacts.</summary>
-    public void Feel(Mood next, string? text)
+    /// <summary>The animals around one island react to it. With a text, one of them holds it up.</summary>
+    void Feel(Spot spot, Mood mood, string? notice)
     {
-        if (mood == next && notice == text) return;
-        bool all = text is not null || notice is not null;
-        (mood, notice) = (next, text);
-        if (mood != Mood.Normal) planned = null;
+        if (feelings[spot] == (mood, notice)) return;
+        feelings[spot] = (mood, notice);
+        var living = Living(spot);
+        if (mood != Mood.Normal) plans.RemoveAll(plan => plan.Cast.Any(living.Contains));
         // Animals in a shared scene finish it first: cut short, a visitor would vanish halfway and be back home.
-        foreach (var p in all ? pets : pets.Take(1)) if (duet?.Has(p) != true) p.Feel(mood, text);
+        foreach (var p in living) if (!Busy(p)) Tell(p);
     }
 
-    /// <summary>Nobody at the computer: the animals sleep and the animation stops completely, once a shared scene is over.</summary>
+    void Tell(Pet p) => p.Feel(feelings[p.Home].Mood, p.Index == 0 ? feelings[p.Home].Notice : null);
+
+    /// <summary>Nobody at the computer: the animals sleep and the animation stops completely, once the shared scenes are over.</summary>
     public bool Away { set { away = value; RestOrWake(); } }
 
     void RestOrWake()
     {
-        bool rest = away && duet is null;
+        bool rest = away && acts.Count == 0;
+        if (away) plans.Clear();
         if (resting == rest) return;
         resting = rest;
-        if (rest) planned = null;
-        foreach (var p in pets) if (duet?.Has(p) != true) p.Rest(rest);
+        foreach (var p in pets) if (!Busy(p)) p.Rest(rest);
         Wake();
     }
 
     void Wake()
     {
         last = DateTime.UtcNow;
-        timer.IsEnabled = !closed && !resting && SystemParameters.ClientAreaAnimation;
+        timer.IsEnabled = !closed && !resting && SystemParameters.ClientAreaAnimation && (pets.Count > 0 || Spots.Any(s => s.Weather.Mode != SkyMode.Off));
         Place();
     }
 
@@ -318,59 +372,119 @@ public class World
         var now = DateTime.UtcNow;
         Dt = Math.Min(0.15, (now - last).TotalSeconds);
         last = now;
+        Advance();
+    }
+
+    void Advance()
+    {
         Clock += Dt;
         foreach (var a in actors) { a.Moving = false; a.Fall(Dt); }
 
-        foreach (var p in pets) if (duet?.Has(p) != true) p.Step(planned is { } plan && (plan.A == p || plan.B == p));
-        if (duet is not null && !duet.Advance()) StopDuet();
-        if (planned is { } next && next.A.Waiting && next.B?.Waiting != false) Perform(next);
-        else if (planned is null && duet is null && Clock > nextDuet && mood == Mood.Normal) planned = Cast(Pick(Pieces));
+        foreach (var p in pets) if (!Busy(p)) p.Step(plans.Any(plan => plan.Cast.Contains(p)));
+        foreach (var act in acts.ToList()) if (!act.Advance()) End(act);
+        foreach (var plan in plans.ToList()) if (plan.Cast.All(p => p.Waiting && !Busy(p))) Begin(plan);
+        if (!away) Schedule();
 
-        bool calm = duet is null && particles.Count == 0 && pets.All(p => p.Calm);
-        timer.Interval = TimeSpan.FromMilliseconds(calm ? 120 : 33);
+        foreach (var spot in Spots) spot.Weather.Step(Clock, Dt);
+        bool calm = acts.Count == 0 && particles.Count == 0 && pets.All(p => p.Calm);
+        timer.Interval = TimeSpan.FromMilliseconds(!calm ? 33 : Spots.Any(s => s.Weather.Falling) ? 50 : 120);
         MoveParticles();
         Place();
     }
 
-    // ---- Scenes for several screens ----
+    // ---- Shared scenes: on one platform, or across the screens ----
 
-    List<Duet.Piece> Pieces => [.. Duet.Pieces.Where(p => p.ForTwo ? pets.Count > 1 : p.Name != Duet.Tour || pets.Count == 1)];
+    bool Busy(Pet p) => acts.Any(a => a.Has(p));
+    bool Taken(Pet p) => Busy(p) || plans.Any(plan => plan.Cast.Contains(p));
+
+    void Schedule()
+    {
+        if (Clock > nextTrip && !plans.Any(p => p.Trip) && !acts.Any(a => a.Trip))
+        {
+            nextTrip = Clock + 5; // try again soon if they are busy now
+            var trips = Trips;
+            // Everybody likes a visit best.
+            var piece = Random.Shared.Next(100) < 40 && trips.Find(t => t.Name == Duet.VisitName) is { } visit ? visit : trips.Count > 0 ? Pick(trips) : null;
+            if (piece is not null && Cast(piece, null) is { } plan && plan.Cast.All(p => !Taken(p) && feelings[p.Home].Mood == Mood.Normal)) plans.Add(plan);
+        }
+        foreach (var spot in Spots)
+        {
+            if (Clock < nextGroup[spot]) continue;
+            nextGroup[spot] = Clock + 4;
+            var mates = Living(spot);
+            if (mates.Length < 2 || feelings[spot].Mood != Mood.Normal || mates.Any(Taken)) continue;
+            plans.Add(Together(spot, Pick(Group.Pieces.Where(p => p.Fits(mates)).SelectMany(p => Enumerable.Repeat(p, p.Weight)).ToList())));
+        }
+    }
+
+    Plan Together(Spot spot, Group.Piece piece)
+    {
+        var mates = Living(spot);
+        return new Plan(piece.Name, mates, false, () => new Group(this, mates, piece.Play));
+    }
+
+    List<Duet.Piece> Trips
+    {
+        get
+        {
+            if (pets.Count == 0) return [];
+            bool neighbours = Spots.Count(s => Living(s).Length > 0) > 1;
+            return [.. Duet.Pieces.Where(p => p.ForTwo ? neighbours : !neighbours || p.Name != Duet.Tour)];
+        }
+    }
 
     static T Pick<T>(IReadOnlyList<T> list) => list[Random.Shared.Next(list.Count)];
 
-    (Duet.Piece, Pet, Pet?) Cast(Duet.Piece piece)
+    /// <summary>One animal from each of two neighbouring platforms, then everyone else who lives there.</summary>
+    Plan? Cast(Duet.Piece piece, Spot? wanted)
     {
-        if (pets.Count == 1) return (piece, pets[0], null);
-        // Two neighbours, in either order.
-        var row = pets.OrderBy(p => p.Home.Offset).ToList();
-        int i = Random.Shared.Next(row.Count - 1);
-        return Random.Shared.Next(2) == 0 ? (piece, row[i], row[i + 1]) : (piece, row[i + 1], row[i]);
-    }
-
-    void Perform((Duet.Piece Piece, Pet A, Pet? B) next)
-    {
-        planned = null;
-        next.A.ClearStage();
-        next.B?.ClearStage();
-        duet = new Duet(this, next.A, next.B);
-        duet.Run(next.Piece.Play(duet));
-    }
-
-    /// <summary>End the shared scene (only if this one is in it, when given) and send everyone home.</summary>
-    void StopDuet(Pet? who = null)
-    {
-        planned = null;
-        if (duet is null || who is not null && !duet.Has(who)) return;
-        var ended = duet;
-        duet = null;
-        nextDuet = Clock + 45 + Random.Shared.NextDouble() * 60;
-        ended.ClearStage();
-        foreach (var p in pets.Where(ended.Has))
+        var row = Spots.Where(s => Living(s).Length > 0).ToList();
+        if (row.Count == 0) return null;
+        Pet[] cast;
+        int pair = 0;
+        if (row.Count == 1)
         {
-            p.Settle();
-            // What happened meanwhile.
-            if (notice is not null || p == pets[0]) p.Feel(mood, notice); else p.Feel(Mood.Normal, null);
+            var star = Pick(Living(row[0]));
+            cast = [star, .. Living(row[0]).Where(p => p != star)];
         }
+        else
+        {
+            var starts = Enumerable.Range(0, row.Count - 1).Where(n => wanted is null || row[n] == wanted || row[n + 1] == wanted).ToList();
+            if (starts.Count == 0) return null;
+            int i = Pick(starts);
+            var (from, to) = wanted is not null ? wanted == row[i] ? (row[i], row[i + 1]) : (row[i + 1], row[i])
+                : Random.Shared.Next(2) == 0 ? (row[i], row[i + 1]) : (row[i + 1], row[i]);
+            Pet a = Pick(Living(from)), b = Pick(Living(to));
+            cast = [a, b, .. Living(from).Concat(Living(to)).Where(p => p != a && p != b)];
+            pair = 1;
+        }
+        return new Plan(piece.Name, cast, true, () => new Duet(this, cast, pair == 1, piece));
+    }
+
+    void Begin(Plan plan)
+    {
+        plans.RemoveAll(p => p.Cast.Any(plan.Cast.Contains));
+        Interrupt(plan.Cast);
+        foreach (var p in plan.Cast) p.ClearStage();
+        var act = plan.Make();
+        acts.Add(act);
+        act.Start();
+        if (resting) RestOrWake();
+    }
+
+    void Interrupt(Pet[] who)
+    {
+        foreach (var act in acts.Where(a => who.Any(a.Has)).ToList()) End(act);
+    }
+
+    void End(Act act)
+    {
+        acts.Remove(act);
+        if (act.Trip) nextTrip = Clock + 35 + Random.Shared.NextDouble() * 40;
+        else nextGroup[act.Cast[0].Home] = Clock + 15 + Random.Shared.NextDouble() * 20;
+        act.ClearStage();
+        // Then hear what happened meanwhile.
+        foreach (var p in act.Cast) { p.Settle(); Tell(p); }
         RestOrWake();
     }
 

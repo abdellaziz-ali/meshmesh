@@ -60,11 +60,6 @@ Check("eleven hours", "11 ساعة ودقيقة", Text.Duration(new TimeSpan(11,
 Check("under a minute", "أقل من دقيقة", Text.Duration(TimeSpan.FromSeconds(30)));
 Check("timer", "26:03:09", Text.Timer(new TimeSpan(26, 3, 9)));
 
-var cats = new State { Names = ["لولو", "  "] };
-Check("chosen cat name", "لولو", cats.NameOf(0));
-Check("blank name falls back", "سمسم", cats.NameOf(1));
-Check("default animals differ", Species.Dog, cats.AnimalOf(1));
-
 var agenda = new Agenda([]);
 var pray = new Reminder { Text = "a", Repeat = Repeat.Daily, At = new(12, 0, 0) };
 var water = new Reminder { Text = "b", Repeat = Repeat.Every, Minutes = 30 };
@@ -85,7 +80,38 @@ Check("one-time reminder is due", call, agenda.Due(T(29, 7)));
 agenda.Done(call, T(29, 7));
 Check("one-time reminder is gone, stale daily is skipped", null, agenda.Due(T(29, 18)));
 Check("stale daily moves on", T(30, 12), pray.NextAt);
-Check("fifth screen still gets a name", "مشمش", cats.NameOf(4));
+
+// Days, hours, pausing and quiet time.
+var meeting = new Reminder { Text = "m", Repeat = Repeat.Daily, At = new(10, 30, 0), Days = [DayOfWeek.Sunday, DayOfWeek.Tuesday] };
+Agenda.Schedule(meeting, T(28, 8));
+Check("chosen days only", T(29, 10, 30), meeting.NextAt);
+Agenda.Schedule(meeting, T(29, 10, 30));
+Check("then the next chosen day", new DateTime(2027, 1, 3, 10, 30, 0), meeting.NextAt);
+var drink = new Reminder { Text = "w", Repeat = Repeat.Every, Minutes = 60, From = new(8, 0, 0), Until = new(16, 0, 0), Days = [DayOfWeek.Monday, DayOfWeek.Wednesday] };
+Agenda.Schedule(drink, T(28, 14)); Check("inside its hours", T(28, 15), drink.NextAt);
+Agenda.Schedule(drink, T(28, 15, 30)); Check("after its hours: next chosen day", T(30, 8), drink.NextAt);
+Agenda.Schedule(drink, T(28, 5)); Check("before its hours: when they start", T(28, 8), drink.NextAt);
+var night = new Quiet { On = true };
+Check("quiet across midnight, evening", T(29, 7), night.After(T(28, 23)));
+Check("quiet across midnight, morning", T(29, 7), night.After(T(29, 3)));
+Check("not quiet", T(28, 12), night.After(T(28, 12)));
+Check("quiet at noon", T(28, 14), new Quiet { On = true, From = new(12, 0, 0), Until = new(14, 0, 0) }.After(T(28, 12)));
+var calm = new Agenda([], () => night);
+var pill = new Reminder { Text = "p", Repeat = Repeat.Daily, At = new(23, 0, 0), Widget = 2 };
+calm.Add(pill, T(28, 12));
+Check("held back in quiet time", null, calm.Due(T(29, 6, 59)));
+Check("rings when quiet time ends", pill, calm.Due(T(29, 7)));
+calm.Pause(pill, true, T(29, 7));
+Check("paused", 0, calm.AllDue(T(29, 8)).Count);
+Check("paused is not next", null, calm.Next);
+calm.Pause(pill, false, T(29, 8));
+Check("resumed for the next time", T(29, 23), pill.NextAt);
+calm.Snooze(pill, T(29, 12), 5);
+Check("chosen snooze", T(29, 12, 5), pill.NextAt);
+var two = new Agenda([]);
+two.Add(new Reminder { Text = "late", Repeat = Repeat.Once, At = new(9, 1, 0) }, T(28, 8));
+two.Add(new Reminder { Text = "early", Repeat = Repeat.Once, At = new(9, 0, 0) }, T(28, 8));
+Check("two at once wait in order", "early late", string.Join(" ", two.AllDue(T(28, 9, 5)).Select(r => r.Text)));
 
 var hourly = new Party();
 Check("nothing at the start of a shift", null, hourly.Due(T(28, 8), T(28, 7, 59), T(28, 8)));
@@ -108,18 +134,56 @@ Check("damaged hours", null, new Party { Hours = 0 }.Due(T(28, 8), T(28, 8, 59),
 var dir = Path.Combine(Path.GetTempPath(), "attendance-" + Guid.NewGuid());
 var store = new Store(dir);
 a = New(); a.Begin(T(27, 8, 15)); a.Finish(T(27, 16, 5)); a.Begin(T(28, 8, 19));
-a.State.Screens = ScreenMode.Roam; a.State.Reminders.Add(pray); a.State.Platforms["S2"] = new Platform(400, 90);
-a.State.Party.Hours = 1.5; a.State.Party.Blast = Blast.Explosion;
+a.State.Timers[2] = new Countdown(T(28, 9), true); a.State.Reminders.Add(pray); a.State.Platforms["S2"] = new Platform(400, 90);
 store.SaveState(a.State);
 var back = store.LoadState();
 Check("running shift survives restart", T(28, 8, 19), back.ActiveStart);
 Check("log survives restart", new Session(T(27, 8, 15), T(27, 16, 5)), back.Sessions.Single());
 Check("reminder survives restart", (pray.Text, pray.NextAt), (back.Reminders[0].Text, back.Reminders[0].NextAt));
-Check("screen mode survives restart", ScreenMode.Roam, back.Screens);
-Check("celebration survives restart", (1.5, Blast.Explosion), (back.Party.Hours, back.Party.Blast));
+Check("countdown survives restart", new Countdown(T(28, 9), true), back.Timers[2]);
 Check("platform place survives restart", new Platform(400, 90), back.Platforms["S2"]);
-File.WriteAllText(Path.Combine(dir, "state.json"), """{ "ShowPet": true, "Sessions": [] }""");
-Check("older file gets the new defaults", ScreenMode.Each, store.LoadState().Screens);
+
+// Moving from version 1.0.
+string Old(string screens) => """
+    { "ActiveStart": "2026-12-29T08:02:09+03:00", "ShowPet": true, "Screens": "MODE", "Names": ["لولو", " ", "بندق"], "Animals": ["Cat", "Mouse", "Panda"],
+      "Tool": "Focus", "FocusMinutes": 40, "TimerEnds": "2026-12-29T09:00:00", "OnBreak": true, "Left": 100, "Top": 30,
+      "Reminders": [{ "Text": "x", "Repeat": "Daily", "At": "12:00:00", "NextAt": "2026-12-29T12:00:00" }],
+      "Party": { "Blast": "Surprise", "Hours": 0.25, "Sound": true }, "Platforms": { "S2": { "Middle": 5, "Top": 90 } },
+      "Sessions": [{ "Start": "2026-12-28T08:09:00", "End": "2026-12-28T16:00:00" }] }
+    """.Replace("MODE", screens);
+(State, Config) Move(string screens)
+{
+    foreach (var f in Directory.GetFiles(dir)) File.Delete(f);
+    File.WriteAllText(Path.Combine(dir, "state.json"), Old(screens));
+    var st = store.LoadState();
+    store.LoadConfig(st);
+    st = store.LoadState(); // as after a restart
+    return (st, store.LoadConfig(st));
+}
+var (moved, chosen) = Move("Each");
+var w = chosen.For(3);
+Check("animals move", "Cat Mouse Panda", string.Join(" ", w.Select(x => x.Pets.Single().Species)));
+Check("names move, blank gets one", "لولو سمسم بندق", string.Join(" ", w.Select(x => x.Pets[0].Name)));
+Check("tool moves to the main island", (Tool.Focus, 40, Tool.Reminders), (w[0].Tool, w[0].FocusMinutes, w[1].Tool));
+Check("running countdown moves", new Countdown(new DateTime(2026, 12, 29, 9, 0, 0), true), moved.Timers[1]);
+Check("celebration moves", (Blast.Surprise, 0.25, true), (chosen.Party.Blast, chosen.Party.Hours, chosen.Party.Sound));
+Check("shift, log and reminder stay", (true, 1, "x", 1), (moved.ActiveStart is not null, moved.Sessions.Count, moved.Reminders[0].Text, moved.Reminders[0].Widget));
+Check("island stays in its place", (295.0, 82.0, new Platform(5, 90)), (moved.Middle!.Value, moved.Above!.Value, moved.Platforms["S2"]));
+Check("old file is kept aside", true, File.ReadAllText(Path.Combine(dir, "state.before-1.1.json")).Contains("\"Panda\""));
+Check("one screen only", "True False False", string.Join(" ", Move("One").Item2.For(3).Select(x => x.Shown)));
+Check("one traveller", "1 0 0", string.Join(" ", Move("Roam").Item2.For(3).Select(x => x.Pets.Count)));
+Check("a fourth screen gets an island", 4, chosen.For(4).Count);
+
+chosen.City = "Somewhere"; chosen.Profile.Widgets[1].Sky = SkyMode.Rain;
+var sent = chosen.Export();
+Check("the city is not exported", false, sent.Contains("Somewhere"));
+Check("export and import", SkyMode.Rain, Config.Import(sent)!.Profile.Widgets[1].Sky);
+Check("not our file", null, Config.Import("{ \"a\": 1 }"));
+Check("not json", null, Config.Import("hello"));
+var odd = Config.Import("""{ "Active": 9, "Profiles": [{ "Name": "", "Widgets": [{ "Shown": false, "FocusMinutes": -4, "Opacity": 0, "Pets": [{ "Name": "a very very long name" }, null, {}, {}, {}, {}] }] }] }""")!;
+Check("odd values are repaired", (0, "بروفايل", true, 1, 0.4, 4, 14), (odd.Active, odd.Profile.Name, odd.Profile.Widgets[0].Shown, odd.Profile.Widgets[0].FocusMinutes, odd.Profile.Widgets[0].Opacity, odd.Profile.Widgets[0].Pets.Count, odd.Profile.Widgets[0].Pets[0].Name.Length));
+foreach (var f in Directory.GetFiles(dir)) File.Delete(f);
+Check("new user", (1, Species.Cat), (store.LoadConfig(new State()).For(1).Count, store.LoadConfig(new State()).For(1)[0].Pets[0].Species));
 File.WriteAllText(Path.Combine(dir, "state.json"), "{ broken");
 Check("damaged file starts empty", 0, store.LoadState().Sessions.Count);
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");

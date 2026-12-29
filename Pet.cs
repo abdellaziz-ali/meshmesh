@@ -6,27 +6,28 @@ using System.Windows.Input;
 namespace AttendanceIsland;
 
 /// <summary>One animal living its life on one platform.</summary>
-public class Pet : Director
+public partial class Pet : Director
 {
     public readonly Animal Animal;
     public readonly Spot Home;
+    /// <summary>Its place among the animals that live here, and how many they are.</summary>
+    public readonly int Index, Mates;
     public readonly (string Name, Func<IEnumerator> Play)[] Scenes;
 
     Mood mood;
     string? notice; // held up over the head while excited
     int lastScene = -1, outfitScenes;
 
-    public Pet(World world, Animal cat, Spot home, bool hasNeighbours) : base(world)
+    public Pet(World world, Animal cat, Spot home, int index, int mates) : base(world)
     {
-        (Animal, Home) = (cat, home);
-        (string, Func<IEnumerator>)[] scenes =
+        (Animal, Home, Index, Mates) = (cat, home, index, mates);
+        Scenes =
         [
+            (ToyName, Toy),
             ("حمّام", Bath), ("لعب مع صاحب", Friend), ("مطاردة الفار", MouseChase), ("تسوّق", Shopping),
             ("صيد سمك", Fishing), ("شغل", Work), ("سكيت بورد", Skate), ("سحر", Magic), ("جيتار", Guitar),
             ("كورة", Football), ("بلالين", Balloons), ("زرع وردة", Garden),
         ];
-        // With an animal on every screen, the neighbours are the friends.
-        Scenes = hasNeighbours ? [.. scenes.Where(s => s.Item1 != "لعب مع صاحب")] : scenes;
         world.Add(cat);
         cat.Art.Cursor = Cursors.Hand;
         cat.Art.MouseLeftButtonUp += (_, _) => Poke();
@@ -34,6 +35,10 @@ public class Pet : Director
 
     Animal cat => Animal;
     double Reach => cat.At.Reach;
+    bool Alone => Mates == 1;
+    /// <summary>The middle of its own part of the platform, and how far it may go to each side.</summary>
+    public double Lane => Alone ? 0 : Reach * ((2 * Index + 1.0) / Mates - 1);
+    double Span => Alone ? Reach : Math.Max(4, Reach / Mates - 14);
     protected override Spot Here => cat.At;
 
     /// <summary>Nothing moves fast now, so the clock may slow down.</summary>
@@ -49,16 +54,19 @@ public class Pet : Director
     }
 
     public void Play(Func<IEnumerator> scene) => Run(scene());
+    /// <summary>One frame of what it was asked to play, while a shared scene directs it. False when it is over.</summary>
+    public bool Perform() => Advance();
 
     public void Feel(Mood now, string? text)
     {
         (mood, notice) = (now, text);
-        if (mood != Mood.Normal && cat.At != Home) Settle(goHome: true);
+        if (cat.Free || mood != Mood.Normal && cat.At != Home) Settle(goHome: true);
         Run(mood == Mood.Normal ? Sit(1) : Excited());
     }
 
     public void Rest(bool away)
     {
+        if (cat.Free) Settle(goHome: true); // it was in the air
         Run(Sit(1));
         cat.Sleeping = away;
         if (away) cat.Y = cat.Vy = 0;
@@ -72,7 +80,7 @@ public class Pet : Director
         if (lost)
         {
             Poof(cat);
-            (cat.At, cat.X) = (Home, 0);
+            (cat.At, cat.X) = (Home, Lane);
         }
         Land(cat);
         Run(Sit(1));
@@ -93,6 +101,7 @@ public class Pet : Director
         cat.Floor = cat.Angle = 0;
         cat.Y = Math.Max(0, cat.Y);
         cat.Art.Opacity = 1;
+        cat.Puff = 1;
         cat.Floating = cat.Airborne = cat.Sleeping = Calm = Waiting = false;
     }
 
@@ -100,8 +109,13 @@ public class Pet : Director
 
     IEnumerator Next()
     {
+        ChangeClothes();
         if (mood != Mood.Normal) return Excited();
-        if (Chance(35))
+        if (!Alone && Math.Abs(cat.X - Lane) > Span + 2) return Walk(cat, Lane, 45);
+        if (cat.At == Home && Home.Weather.Now != Sky.Clear && Chance(Alone ? 30 : 22)) return Outside(Home.Weather.Now);
+        if (Chance(14)) return Toy();
+        // The big scenes need the whole platform. With others around they are shows: see Group.
+        if (Alone && Chance(32))
         {
             int pick;
             do pick = Random.Shared.Next(Scenes.Length); while (pick == lastScene);
@@ -111,7 +125,7 @@ public class Pet : Director
         }
         return Random.Shared.Next(100) switch
         {
-            < 25 => Walk(cat, R(-Reach, Reach), 34),
+            < 25 => Walk(cat, Lane + R(-Span, Span), 34),
             < 40 => Hops(),
             < 50 => Jump(cat, 132, flip: true),
             < 85 => Sit(R(2, 5)),
@@ -123,7 +137,7 @@ public class Pet : Director
     {
         if (notice is not null) Also(HoldUp(Enter(new Sign(notice, 300))));
         Say(cat, mood == Mood.Alert ? "!" : "♥", mood == Mood.Alert ? Amber : Pink);
-        yield return Jump(cat, 125, Math.Clamp(cat.X + R(-40, 40), -Reach, Reach), mood == Mood.Party && Chance(50));
+        yield return Jump(cat, 125, Math.Clamp(cat.X + R(-40, 40), Lane - Span, Lane + Span), mood == Mood.Party && Chance(50));
         yield return Wait(0.25);
     }
 
@@ -134,8 +148,8 @@ public class Pet : Director
 
     IEnumerator Hops()
     {
-        double way = cat.X > 0 ? -1 : 1;
-        for (int i = 0; i < 3; i++) yield return Jump(cat, R(85, 120), Math.Clamp(cat.X + way * 28, -Reach, Reach));
+        double way = cat.X > Lane ? -1 : 1;
+        for (int i = 0; i < 3; i++) yield return Jump(cat, R(85, 120), Math.Clamp(cat.X + way * 28, Lane - Span, Lane + Span));
     }
 
     IEnumerator Sit(double seconds)

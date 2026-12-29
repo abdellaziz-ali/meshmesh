@@ -10,7 +10,7 @@ namespace AttendanceIsland;
 public record Session(DateTime Start, DateTime End);
 public record DaySummary(DateTime Date, DateTime First, DateTime Last, TimeSpan Worked);
 
-/// <summary>User-editable options (data/settings.json).</summary>
+/// <summary>Personal details and the working week (data/settings.json).</summary>
 public class Settings
 {
     public string EmployeeName { get; set; } = "";
@@ -22,14 +22,6 @@ public class Settings
     public int RemindAfterMinutes { get; set; } = 2;
 }
 
-/// <summary>One: island only. Roam: one animal visits every screen. Each: an animal lives on every screen.</summary>
-public enum ScreenMode { One, Roam, Each }
-
-public enum Species { Cat, Dog, Squirrel, Mouse, Rabbit, Fox, Panda }
-
-/// <summary>What the island is used for. Reminders ring whichever one is chosen.</summary>
-public enum Tool { Attendance, Focus, Reminders }
-
 public enum Repeat { Once, Daily, Every }
 
 public class Reminder
@@ -40,15 +32,23 @@ public class Reminder
     public TimeSpan At { get; set; }
     /// <summary>For Every.</summary>
     public int Minutes { get; set; }
+    /// <summary>For Daily and Every. None means all days.</summary>
+    public DayOfWeek[] Days { get; set; } = [];
+    /// <summary>For Every: only between these hours. Equal means all day.</summary>
+    public TimeSpan From { get; set; }
+    public TimeSpan Until { get; set; }
+    /// <summary>The island it rings on; 0 for all of them.</summary>
+    public int Widget { get; set; } = 1;
+    public bool Paused { get; set; }
     public DateTime NextAt { get; set; }
 }
 
-public class Agenda(List<Reminder> list)
+public class Agenda(List<Reminder> list, Func<Quiet>? quiet = null)
 {
     // A daily reminder missed by longer than this (computer was off) waits for its next day.
     static readonly TimeSpan TooLate = TimeSpan.FromHours(2);
 
-    public Reminder? Next => list.MinBy(r => r.NextAt);
+    public Reminder? Next => list.Where(r => !r.Paused).MinBy(r => r.NextAt);
 
     public void Add(Reminder r, DateTime now)
     {
@@ -58,24 +58,48 @@ public class Agenda(List<Reminder> list)
 
     public void Remove(Reminder r) => list.Remove(r);
 
-    static void Schedule(Reminder r, DateTime now)
+    public static void Schedule(Reminder r, DateTime now)
     {
-        var today = now.Date + r.At;
-        r.NextAt = r.Repeat == Repeat.Every ? now.AddMinutes(r.Minutes) : today > now ? today : today.AddDays(1);
+        bool On(DateTime day) => r.Repeat == Repeat.Once || r.Days.Length == 0 || r.Days.Contains(day.DayOfWeek);
+        DateTime First(TimeSpan time) // the first allowed day whose time is still ahead
+        {
+            var t = now.Date + time;
+            while (t <= now || !On(t)) t = t.AddDays(1);
+            return t;
+        }
+        if (r.Repeat != Repeat.Every) { r.NextAt = First(r.At); return; }
+        r.NextAt = now.AddMinutes(r.Minutes);
+        if (!Allowed(r, r.NextAt)) r.NextAt = First(r.From);
     }
 
-    public Reminder? Due(DateTime now)
+    static bool Allowed(Reminder r, DateTime t) =>
+        (r.Days.Length == 0 || r.Days.Contains(t.DayOfWeek)) && (r.From >= r.Until || t.TimeOfDay >= r.From && t.TimeOfDay <= r.Until);
+
+    DateTime Rings(Reminder r) => quiet?.Invoke().After(r.NextAt) ?? r.NextAt;
+
+    /// <summary>All that should be ringing now, the oldest first.</summary>
+    public List<Reminder> AllDue(DateTime now)
     {
-        foreach (var r in list.Where(r => r.Repeat == Repeat.Daily && now - r.NextAt > TooLate)) Schedule(r, now);
-        return Next is { } next && next.NextAt <= now ? next : null;
+        foreach (var r in list.Where(r => !r.Paused))
+            if (r.Repeat == Repeat.Daily && now - Rings(r) > TooLate
+                || r.Repeat == Repeat.Every && now - Rings(r) > TooLate && !Allowed(r, now)) Schedule(r, now);
+        return list.Where(r => !r.Paused && Rings(r) <= now).OrderBy(r => r.NextAt).ToList();
     }
+
+    public Reminder? Due(DateTime now) => AllDue(now).FirstOrDefault();
 
     public void Done(Reminder r, DateTime now)
     {
         if (r.Repeat == Repeat.Once) list.Remove(r); else Schedule(r, now);
     }
 
-    public void Snooze(Reminder r, DateTime now) => r.NextAt = now.AddMinutes(10);
+    public void Snooze(Reminder r, DateTime now, int minutes = 10) => r.NextAt = now.AddMinutes(minutes);
+
+    public void Pause(Reminder r, bool paused, DateTime now)
+    {
+        r.Paused = paused;
+        if (!paused && r.NextAt <= now) Schedule(r, now);
+    }
 }
 
 public enum Blast { None, Fireworks, Explosion, Surprise }
@@ -110,38 +134,28 @@ public class Party
 /// <summary>Where the user put the platform of one screen.</summary>
 public record Platform(double Middle, double Top);
 
-/// <summary>Everything the widget must remember across restarts (data/state.json).</summary>
+/// <summary>A focus or a break that is running on one island.</summary>
+public record Countdown(DateTime Ends, bool OnBreak);
+
+/// <summary>What happened and what is going on (data/state.json). The choices are in Config.</summary>
 public class State
 {
     public DateTime? ActiveStart { get; set; }
     public DateTime? LastActivity { get; set; }
     public DateTime? FirstSeen { get; set; }
     public DateTime? DismissedOn { get; set; }
-    public bool ShowPet { get; set; } = true;
-    public ScreenMode Screens { get; set; } = ScreenMode.Each;
-    public string[] Names { get; set; } = [];
-    public Species[] Animals { get; set; } = [];
-    public Tool Tool { get; set; }
-    public int FocusMinutes { get; set; } = 25;
-    public int BreakMinutes { get; set; } = 5;
-    /// <summary>When the running focus or break ends.</summary>
-    public DateTime? TimerEnds { get; set; }
-    public bool OnBreak { get; set; }
+    /// <summary>By the number of the island.</summary>
+    public Dictionary<int, Countdown> Timers { get; set; } = [];
     public List<Reminder> Reminders { get; set; } = [];
-    public Party Party { get; set; } = new();
-    /// <summary>By screen name, for the screens without the island.</summary>
+    /// <summary>By screen name, for the screens without the main island.</summary>
     public Dictionary<string, Platform> Platforms { get; set; } = [];
+    /// <summary>The middle of the main island's top edge.</summary>
+    public double? Middle { get; set; }
+    public double? Above { get; set; }
+    /// <summary>Where version 1.0 kept the main window.</summary>
     public double? Left { get; set; }
     public double? Top { get; set; }
     public List<Session> Sessions { get; set; } = [];
-
-    static readonly Species[] DefaultAnimals = [Species.Cat, Species.Dog, Species.Squirrel, Species.Mouse];
-    public Species AnimalOf(int i) => i < Animals.Length ? Animals[i] : DefaultAnimals[i % DefaultAnimals.Length];
-
-    public static readonly string[] DefaultNames = ["مشمش", "سمسم", "بندق", "قطن"];
-
-    public string NameOf(int i) =>
-        i < Names.Length && !string.IsNullOrWhiteSpace(Names[i]) ? Names[i].Trim() : DefaultNames[i % DefaultNames.Length];
 }
 
 public class Attendance(State state, Settings settings)
@@ -283,9 +297,35 @@ public class Store(string folder)
     }
 
     string StatePath => Path.Combine(folder, "state.json");
-    public string SettingsPath => Path.Combine(folder, "settings.json");
+    string ConfigPath => Path.Combine(folder, "config.json");
+    string SettingsPath => Path.Combine(folder, "settings.json");
 
     public State LoadState() => Load<State>(StatePath);
+
+    /// <summary>The choices. The first time, they are taken from the file of version 1.0, which is copied aside before.</summary>
+    public Config LoadConfig(State state)
+    {
+        if (File.Exists(ConfigPath) || !File.Exists(StatePath)) return Load<Config>(ConfigPath).Clean();
+        var old = Read<OldChoices>(File.ReadAllText(StatePath)) ?? new();
+        string aside = Path.Combine(folder, "state.before-1.1.json");
+        if (!File.Exists(aside)) File.Copy(StatePath, aside);
+        if (old.TimerEnds is { } ends) state.Timers[1] = new Countdown(ends, old.OnBreak);
+        // The window was 390 wide with the island 52 below its top.
+        if (state.Left is { } left && state.Top is { } top) (state.Middle, state.Above, state.Left, state.Top) = (left + 195, top + 52, null, null);
+        var config = old.Upgrade();
+        SaveConfig(config);
+        SaveState(state);
+        return config;
+    }
+
+    public void SaveConfig(Config config) => Save(ConfigPath, config);
+
+    /// <summary>Keep the choices as they are now, before something replaces many of them.</summary>
+    public void Backup(Config config) => Save(Path.Combine(folder, "config.backup.json"), config);
+
+    public static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);
+    public static T? Read<T>(string text) => JsonSerializer.Deserialize<T>(text, Json);
+    public static T Copy<T>(T value) => Read<T>(Write(value))!;
 
     public Settings LoadSettings()
     {
@@ -293,6 +333,8 @@ public class Store(string folder)
         if (!File.Exists(SettingsPath)) Save(SettingsPath, settings);
         return settings;
     }
+
+    public void SaveSettings(Settings settings) => Save(SettingsPath, settings);
 
     public void SaveState(State state) => Save(StatePath, state);
 

@@ -113,7 +113,7 @@ public abstract class Director(World world)
     protected static void Follow(Actor sign, Animal cat)
     {
         (sign.At, sign.X, sign.Free) = (cat.At, cat.X, true);
-        sign.Y = Math.Min(cat.Y + 60, cat.At.Headroom - sign.H - 1);
+        sign.Y = Math.Min(cat.Y + cat.Tall + 15, cat.At.Headroom - sign.H - 1);
     }
 
     protected IEnumerator Wait(double seconds)
@@ -140,7 +140,7 @@ public abstract class Director(World world)
 
     /// <summary>The jump speed, held back when the platform is close to the top of the screen.</summary>
     protected static double Spring(Actor a, double speed) =>
-        Math.Min(speed, Math.Sqrt(2 * Actor.Gravity * Math.Max(4, a.At.Headroom - a.Floor - a.Tall - 14)));
+        Math.Min(speed, Math.Sqrt(2 * Actor.Gravity * Math.Max(4, a.At.Headroom - Math.Max(a.Floor, a.Y) - a.Tall - 14)));
 
     protected IEnumerator Jump(Actor a, double speed = 105, double to = double.NaN, bool flip = false)
     {
