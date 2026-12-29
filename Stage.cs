@@ -58,7 +58,7 @@ public class Spot
 {
     const double Up = 230, Down = 200, PlatformWidth = 210;
     /// <summary>Least room above a platform, so that an animal, its hat and its name always fit.</summary>
-    public const double MinHeadroom = 66;
+    public const double MinHeadroom = 84;
 
     public readonly string Name;
     public readonly Rect Area;

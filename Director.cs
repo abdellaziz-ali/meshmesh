@@ -82,7 +82,7 @@ public abstract class Director(World world)
         world.Emit(at ?? Here, art, x, y, vx, vy, life, pull);
 
     protected void Say(Actor who, string text, string color) =>
-        Emit(Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.H * who.Size + 13, who.Face * 4, 5, 1.3, 0, who.At);
+        Emit(Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.Tall * who.Size + 13, who.Face * 4, 5, 1.3, 0, who.At);
 
     protected void Dot(double x, double y, double vx, double vy, double size, string color, double life, double pull = 0, bool hollow = false, Spot? at = null) =>
         Emit(new Ellipse { Width = size, Height = size, Fill = hollow ? null : Draw.Paint(color), Stroke = Draw.Paint(color), StrokeThickness = 1 }, x, y, vx, vy, life, pull, at);
@@ -95,10 +95,10 @@ public abstract class Director(World world)
 
     protected void Poof(Actor at)
     {
-        for (int i = 0; i < 12; i++) Dot(at.X - 5 + R(-10, 10), at.Y + R(6, 28), R(-35, 35), R(-15, 30), R(6, 13), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.4, 0.8), at: at.At);
+        for (int i = 0; i < 12; i++) Dot(at.X - 5 + R(-10, 10), at.Y + R(6, 40), R(-35, 35), R(-15, 30), R(6, 13), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.4, 0.8), at: at.At);
     }
 
-    protected void Twinkle(Actor at) => Emit(Letters("✦", 11, Amber), at.X + R(-20, 14), at.Y + R(18, 42), 0, 4, 1.2, 0, at.At);
+    protected void Twinkle(Actor at) => Emit(Letters("✦", 11, Amber), at.X + R(-20, 14), at.Y + R(24, 54), 0, 4, 1.2, 0, at.At);
 
     /// <summary>Show a name over a head for a while.</summary>
     protected void Tag(Animal cat, double seconds = 3) => Also(NameTag(cat, seconds));
@@ -113,7 +113,7 @@ public abstract class Director(World world)
     protected static void Follow(Actor sign, Animal cat)
     {
         (sign.At, sign.X, sign.Free) = (cat.At, cat.X, true);
-        sign.Y = Math.Min(cat.Y + 40, cat.At.Headroom - sign.H - 1);
+        sign.Y = Math.Min(cat.Y + 60, cat.At.Headroom - sign.H - 1);
     }
 
     protected IEnumerator Wait(double seconds)
@@ -140,7 +140,7 @@ public abstract class Director(World world)
 
     /// <summary>The jump speed, held back when the platform is close to the top of the screen.</summary>
     protected static double Spring(Actor a, double speed) =>
-        Math.Min(speed, Math.Sqrt(2 * Actor.Gravity * Math.Max(4, a.At.Headroom - a.Floor - a.H - 19)));
+        Math.Min(speed, Math.Sqrt(2 * Actor.Gravity * Math.Max(4, a.At.Headroom - a.Floor - a.Tall - 14)));
 
     protected IEnumerator Jump(Actor a, double speed = 105, double to = double.NaN, bool flip = false)
     {
@@ -165,7 +165,7 @@ public abstract class Director(World world)
         double x0 = world.Row(a), y0 = a.Y, angle = a.Angle;
         a.Free = a.Floating = a.Airborne = true;
         if (Math.Abs(row - x0) > 1) a.Face = Math.Sign(row - x0);
-        double room = Math.Min(a.At.Headroom, world.SpotAt(row).Headroom) - a.H - 10;
+        double room = Math.Min(a.At.Headroom, world.SpotAt(row).Headroom) - a.Tall - 10;
         height = Math.Clamp(room - Math.Max(y0, y), 0, height);
         for (double t = dt; ; t += dt)
         {
@@ -188,13 +188,13 @@ public abstract class Director(World world)
 
     protected IEnumerator Rise(Actor a, double to = 0)
     {
-        for (a.Y = -a.H * a.Size; a.Y < to; a.Y += 90 * dt) yield return null;
+        for (a.Y = -a.Tall * a.Size; a.Y < to; a.Y += 90 * dt) yield return null;
         a.Y = to;
     }
 
     protected IEnumerator Sink(Actor a)
     {
-        for (; a.Y > -a.H * a.Size - 8; a.Y -= 90 * dt) yield return null;
+        for (; a.Y > -a.Tall * a.Size - 8; a.Y -= 90 * dt) yield return null;
         Exit(a);
     }
 
@@ -255,8 +255,8 @@ public abstract class Director(World world)
             }
         }
         Exit(ball);
-        Also(Walk(friend, 15, 40));
-        yield return Walk(cat, -15, 40);
+        Also(Walk(friend, 22, 40));
+        yield return Walk(cat, -22, 40);
         yield return Wait(0.2);
         (cat.Face, friend.Face) = (1, -1);
         for (int i = 0; i < 3; i++) { Say(i % 2 == 0 ? cat : friend, "♥", Pink); yield return Wait(0.6); }
@@ -271,8 +271,8 @@ public abstract class Director(World world)
             for (double t = 0; t < 6 && !Go(runner, goal, speed); t += dt)
             {
                 double gap = hunter.X - runner.X;
-                if (!runner.InAir && Math.Sign(gap) == runner.Face && Math.Abs(gap) < 34) runner.Vy = Spring(runner, 160);
-                if (Math.Abs(gap) > 26) Go(hunter, runner.X, speed * 0.75);
+                if (!runner.InAir && Math.Sign(gap) == runner.Face && Math.Abs(gap) < 40) runner.Vy = Spring(runner, 160);
+                if (Math.Abs(gap) > 34) Go(hunter, runner.X, speed * 0.75);
                 if (!hunter.InAir && Chance(2)) hunter.Vy = 80;
                 yield return null;
             }

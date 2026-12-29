@@ -34,6 +34,9 @@ public class Actor
         draw?.Invoke(Art);
     }
 
+    /// <summary>Height of the picture, ears included.</summary>
+    public virtual double Tall => H;
+
     public bool InAir => Airborne || !Floating && (Vy != 0 || Y > Floor);
 
     public void Fall(double dt)
@@ -52,122 +55,244 @@ public class Actor
     }
 }
 
+/// <summary>
+/// Everyone has the same build, facing right in 40x28, so hats and tools fit them all.
+/// The head is drawn in the same space and then enlarged around the chin.
+/// </summary>
 public class Animal : Actor
 {
-    readonly RotateTransform tail = new(0, 9, 17);
+    record Coat(string Light, string Fur, string Shade, string Line, string Cream, string Iris);
+
+    static readonly Coat[] CatCoats =
+    [
+        new("#FFD595", "#F8A83C", "#DB7C20", "#874611", "#FFF4E2", "#58B26A"),
+        new("#D3D8E2", "#A0A9B8", "#727C8D", "#424956", "#F4F6F9", "#E3A62F"),
+        new("#EBCDA5", "#CB9E6E", "#9E7044", "#593A1F", "#FFF2DE", "#58B26A"),
+        new("#FFFFFF", "#F4EFE8", "#D6CCC0", "#8A7F73", "#FFFFFF", "#4E9BD6"),
+    ];
+
+    const double Zoom = 1.25, HeadZoom = 1.36;
+    readonly RotateTransform tail = new(0, 10, 20), nod = new(0, 29, 18), leftEar = new(0, 24, 5), rightEar = new(0, 24, 5);
     readonly RotateTransform[] legs = new RotateTransform[4];
-    readonly ScaleTransform eyes = new(1, 1, 30, 10);
-    readonly TranslateTransform crouch = new();
-    readonly Canvas body, held = new(), outfit = new();
-    double blinkAt = 2;
+    readonly TranslateTransform crouch = new(), bob = new();
+    readonly ScaleTransform breath = new(1, 1, 18, 25);
+    readonly Canvas body, head, heldBody = new(), heldHead = new(), wornBody = new(), wornHead = new();
+    readonly Canvas open = new(), closed = new(), happy = new();
+    readonly Ellipse shadow = new() { Width = 28, Height = 4, Fill = Draw.Paint("#2A000000") };
+    readonly Coat coat;
+    double blinkAt = 2, twitchAt = 3;
 
     public readonly string Name;
     public readonly Species Species;
 
-    static readonly (string Fur, string Dark)[] CatCoats =
-        [("#EF9F27", "#854F0B"), ("#878787", "#444444"), ("#C99B6B", "#6B4423"), ("#F1EFE8", "#B3B3B3")];
-
-    /// <summary>Everyone has the same build, facing right in 40x28, so hats and tools fit them all.</summary>
-    public Animal(Species species, int coat, string name) : base(40, 28, 10)
+    public Animal(Species species, int variant, string name) : base(40, 28, 10)
     {
         (Species, Name) = (species, name);
-        var (furColor, darkColor) = species switch
+        coat = species switch
         {
-            Species.Dog => ("#E0B585", "#8A5A2B"),
-            Species.Squirrel => ("#C4622D", "#7A3413"),
-            Species.Mouse => ("#A9A7A0", "#6B6A65"),
-            Species.Rabbit => ("#F4EFE6", "#CFC3B0"),
-            Species.Fox => ("#E8682A", "#3A2418"),
-            Species.Panda => ("#FFFFFF", "#26262A"),
-            _ => CatCoats[coat % CatCoats.Length],
+            Species.Dog => new("#FFE7C4", "#F0C48A", "#CF9656", "#6E4220", "#FFF8EC", "#7A4520"),
+            Species.Squirrel => new("#F9AE78", "#DB7840", "#AD5020", "#5E2810", "#FFEBD5", "#6B3A18"),
+            Species.Mouse => new("#E4E3EE", "#B9B8CA", "#8B8AA2", "#4B4A60", "#F7F6FC", "#4B3F72"),
+            Species.Rabbit => new("#FFFFFF", "#FAF1EE", "#E3D0CC", "#97797A", "#FFFFFF", "#C24A72"),
+            Species.Fox => new("#FFB277", "#F47F32", "#C8551B", "#5E230C", "#FFFFFF", "#D08E1C"),
+            Species.Panda => new("#FFFFFF", "#F8F6F2", "#D8D3CB", "#3B3B45", "#FFFFFF", "#5C4030"),
+            _ => CatCoats[variant % CatCoats.Length],
         };
-        Brush fur = Draw.Paint(furColor), dark = Draw.Paint(darkColor);
+        // Black and brown parts of the animals that have them.
+        var dark = species == Species.Fox ? new Coat("#6E4334", "#4E2C22", "#331A13", "#331A13", "", "")
+            : species == Species.Panda ? new Coat("#62626F", "#41414C", "#2A2A33", "#24242B", "", "")
+            : species == Species.Dog ? new Coat("#C07C46", "#9C5D2E", "#75401B", "#5C3115", "", "") : coat;
+
+        Art.Put(shadow, 6, 26);
         body = new Canvas { RenderTransform = crouch };
-        var tailArt = new Canvas { RenderTransform = tail };
-        body.Children.Add(tailArt);
-        switch (species)
-        {
-            case Species.Dog:
-                tailArt.Line("M 9,16 C 5,14 3,11 4,7", furColor, 4);
-                break;
-            case Species.Squirrel:
-                tailArt.Shape("M 11,20 C -2,24 -8,12 -4,4 C -2,-5 9,-6 11,1 C 12,6 5,6 6,10 C 7,14 12,14 11,20 Z", furColor, darkColor);
-                tailArt.Line("M 5,18 C -2,16 -3,8 1,3", "#E39A63", 2);
-                break;
-            case Species.Mouse:
-                tailArt.Line("M 9,19 C 0,22 0,12 -6,14", "#D4537E", 1.8);
-                break;
-            case Species.Rabbit:
-                tailArt.Oval(3, 11, 8, 8, "#FFFFFF").Stroke = dark;
-                break;
-            case Species.Fox:
-                tailArt.Shape("M 10,20 C 0,24 -7,16 -7,6 C -1,8 8,9 11,15 Z", furColor);
-                tailArt.Shape("M -7,6 C -7,10 -6,13 -4.5,15.5 C -3,12 0,10 2,9.5 C -1,8 -4,7 -7,6 Z", "#FFFFFF");
-                break;
-            case Species.Panda:
-                tailArt.Oval(4, 13, 6, 6, darkColor);
-                break;
-            default:
-                tailArt.Line("M 9,17 C 1,17 1,8 5,4", furColor, 4);
-                break;
-        }
-        double[] legX = [10, 14, 22, 26];
+
+        Tail();
+        double[] legX = [8.5, 13.5, 22, 27];
         for (int i = 0; i < 4; i++)
         {
-            legs[i] = new RotateTransform(0, 2, 2);
-            bool darkLeg = i % 2 == 0 || species is Species.Fox or Species.Panda;
-            Art.Put(new Rectangle { Width = 4, Height = 9, RadiusX = 2, RadiusY = 2, Fill = darkLeg ? dark : fur, RenderTransform = legs[i] }, legX[i], 19);
+            legs[i] = new RotateTransform(0, 2.75, 2);
+            var leg = new Canvas { RenderTransform = legs[i] };
+            bool dipped = species is Species.Fox or Species.Panda, far = i % 2 == 1;
+            var fur = dipped ? dark : coat;
+            leg.Put(new Rectangle { Width = 5.5, Height = 9.5, RadiusX = 2.7, RadiusY = 2.7, Fill = far ? Draw.Paint(fur.Shade) : Fur(fur), Stroke = Draw.Paint(fur.Line), StrokeThickness = 0.8 }, 0, 0);
+            if (!dipped && !far) leg.Put(new Rectangle { Width = 4.1, Height = 2.7, RadiusX = 1.3, RadiusY = 1.3, Fill = Draw.Paint(coat.Cream) }, 0.7, 6.1);
+            Art.Put(leg, legX[i], 18.5);
         }
 
-        var coatLine = species is Species.Rabbit or Species.Panda ? dark : null; // pale fur needs an outline
-        body.Oval(7, 11, 25, 14, furColor).Stroke = coatLine;
-        if (species == Species.Panda) body.Shape("M 20,11.5 C 25,11 31,13 31,18 C 31,23 26,25 21,24.5 Z", darkColor);
-        if (species == Species.Dog) body.Oval(11, 11.5, 9, 7, darkColor);
-        if (species == Species.Squirrel) body.Oval(14, 17, 14, 7, "#F2D6BC");
-        if (species == Species.Cat)
-            foreach (var stripe in new[] { "M 14,12 L 15,16", "M 18,11 L 19,15", "M 22,11 L 23,15" }) body.Line(stripe, darkColor, 1.6);
+        var trunk = new Canvas { RenderTransform = breath };
+        body.Children.Add(trunk);
+        Blob(trunk, "M 7,19 C 6,12 13,10 20,11 C 28,11 32,14 32,19 C 32,24 27,26 19,26 C 11,26 7.5,24 7,19 Z", coat);
+        trunk.Shape("M 11,23.5 C 14,20 26,20 29,22 C 27,25 23,25.4 19,25.4 C 15,25.4 12.5,25 11,23.5 Z", coat.Cream).Opacity = 0.9;
+        if (species == Species.Panda) Blob(trunk, "M 21,11 C 29,11 32,14 32,19 C 32,23 29,25.4 23,25.8 C 25,21 24,15 21,11 Z", dark);
+        if (species == Species.Dog) Blob(trunk, "M 9,14 C 12,11 17,11 18,13 C 18,17 11,18.5 8,17.5 Z", dark, outline: false);
+        if (species == Species.Cat) trunk.Line("M 10,13.5 C 11,15 11,16.5 10.5,18 M 13.5,12 C 14.5,14 14.5,15.5 14,17 M 17,11.6 C 18,13 18,14.5 17.6,16", coat.Shade, 1.7);
+        body.Children.Add(wornBody);
+        if (species is Species.Cat or Species.Dog)
+        {
+            string collar = species == Species.Dog ? "#E0457B" : "#1D9E75";
+            body.Line("M 20,17.5 C 24,21.5 31,21.5 35,18", collar, 2.6);
+            body.Oval(26.7, 19.6, 4.2, 4.2, "#FFCF4A").Stroke = Draw.Paint("#A8690E");
+            body.Line("M 28.8,21.8 L 28.8,23.2", "#7A4A08", 0.7);
+        }
 
-        switch (species) // ears behind the head
-        {
-            case Species.Cat or Species.Fox:
-                body.Shape("M 22,8 L 22.5,0 L 28,4 Z M 31,4 L 36,0 L 37,8 Z", species == Species.Fox ? darkColor : furColor, darkColor);
-                break;
-            case Species.Squirrel:
-                body.Shape("M 22,8 C 20,2 23,-2 25,-3 C 27,0 28,3 28,5 Z M 31,5 C 31,2 33,-1 35,-3 C 37,-1 38,3 37,8 Z", furColor, darkColor);
-                break;
-            case Species.Mouse:
-                foreach (var x in new[] { 18.5, 31 }) { body.Oval(x, -3, 10.5, 10.5, furColor).Stroke = dark; body.Oval(x + 2.2, -0.8, 6, 6, "#F4C0D1"); }
-                break;
-            case Species.Rabbit:
-                foreach (var x in new[] { 22.5, 31 }) { body.Oval(x, -9, 5.5, 15, furColor).Stroke = dark; body.Oval(x + 1.5, -6.5, 2.5, 10, "#F4C0D1"); }
-                break;
-            case Species.Panda:
-                body.Oval(20, 0, 7, 7, darkColor);
-                body.Oval(32, 0, 7, 7, darkColor);
-                break;
-        }
-        body.Oval(21, 3, 17, 15, furColor).Stroke = coatLine;
-        if (species == Species.Panda) { body.Oval(24, 6.5, 6, 7, darkColor); body.Oval(31.5, 6.5, 6, 7, darkColor); }
-        if (species == Species.Fox) body.Shape("M 21.5,11 C 25,10 28,12 30.5,17.8 C 25,18 22,15 21.5,11 Z M 38,11 C 35,10 33,12 30.5,17.8 C 35,18 37.5,15 38,11 Z", "#FFFFFF");
-        else body.Oval(27, 11, 9, 6, species is Species.Rabbit or Species.Panda ? "#FFFFFF" : "#FAEEDA");
-        if (species == Species.Dog)
-        {
-            body.Oval(30, 14, 3.4, 5, "#E8718D"); // tongue
-            body.Shape("M 23,4 C 18,4 17,10 18.5,15 C 22,16 24,11 25,6 Z M 35,4 C 40,4 41,10 39.5,15 C 37,16 36,11 34.5,6 Z", darkColor);
-            body.Shape("M 29.5,3 L 25,0 L 25,5.5 Z M 29.5,3 L 34,0 L 34,5.5 Z", "#D4537E"); // a bow
-            body.Oval(28, 1.6, 3, 3, "#993556");
-        }
-        var eye = new Canvas { RenderTransform = eyes };
-        string eyeColor = species == Species.Panda ? "#FFFFFF" : "#2C1A02";
-        eye.Oval(26, 8, 3, 4, eyeColor);
-        eye.Oval(33, 8, 3, 4, eyeColor);
-        body.Children.Add(eye);
-        body.Oval(30.3, 11.5, 2.9, 2.2, species is Species.Dog or Species.Fox or Species.Panda ? "#2C1A02" : "#D4537E");
-        if (species is Species.Rabbit or Species.Squirrel) body.Box(30.4, 14.2, 2.6, 2.6, "#FFFFFF", 0.5).Stroke = dark;
-        body.Children.Add(outfit);
-        body.Children.Add(held);
+        head = new Canvas { RenderTransform = new TransformGroup { Children = { new ScaleTransform(HeadZoom, HeadZoom, 29, 18), nod, bob } } };
+        Head(dark);
+        head.Children.Add(wornHead);
+        head.Children.Add(heldHead);
+        body.Children.Add(head);
+        body.Children.Add(heldBody);
         Art.Children.Add(body);
     }
+
+    static Brush Fur(Coat c)
+    {
+        var brush = new RadialGradientBrush
+        {
+            GradientOrigin = new Point(0.38, 0.18), Center = new Point(0.45, 0.35), RadiusX = 0.75, RadiusY = 0.8,
+            GradientStops = { new(Draw.Rgb(c.Light), 0), new(Draw.Rgb(c.Fur), 0.55), new(Draw.Rgb(c.Shade), 1) },
+        };
+        brush.Freeze();
+        return brush;
+    }
+
+    static Path Blob(Canvas on, string data, Coat c, bool outline = true) =>
+        on.Put(new Path { Data = Geometry.Parse(data), Fill = Fur(c), Stroke = outline ? Draw.Paint(c.Line) : null, StrokeThickness = 0.8, StrokeLineJoin = PenLineJoin.Round }, 0, 0);
+
+    void Tail()
+    {
+        var art = new Canvas { RenderTransform = tail };
+        body.Children.Add(art);
+        void Rope(string path, double width, string color) { art.Line(path, coat.Line, width + 1.6); art.Line(path, color, width); }
+        switch (Species)
+        {
+            case Species.Dog:
+                Rope("M 10,18 C 4,17 1,11 4,5", 4.6, coat.Fur);
+                art.Line("M 3,9 C 2.8,7.5 3.2,6.3 4,5", coat.Cream, 3.4);
+                break;
+            case Species.Squirrel:
+                Blob(art, "M 12,24 C 0,28 -11,19 -9,6 C -8,-5 4,-11 9,-4 C 12,1 7,5 4,3 C 2,8 5,13 10,14 C 13,16 14,22 12,24 Z", coat);
+                art.Shape("M 7,22 C -1,22 -6,15 -5.5,7 C -5,1 0,-4 4,-4.5 C -1,1 -2,9 1,14 C 3,17 6,18 8,19 Z", "#FFC08F").Opacity = 0.75;
+                break;
+            case Species.Mouse:
+                Rope("M 9,21 C 0,25 0,14 -7,17 C -10,18.5 -11,15 -9,13", 1.5, "#F19AB5");
+                break;
+            case Species.Rabbit:
+                art.Oval(1.5, 13, 9.5, 9.5, "#FFFFFF").Stroke = Draw.Paint(coat.Line);
+                break;
+            case Species.Fox:
+                Blob(art, "M 11,22 C 2,28 -9,24 -13,13 C -14,9 -12,5 -10,3 C -7,8 0,9 5,12 C 9,14 12,18 11,22 Z", coat);
+                art.Shape("M -12.6,13.5 C -13.6,9 -12,5.4 -10,3.4 C -8.5,6 -6,7.6 -3.4,8.8 C -4,10.5 -6,10.3 -6.6,12.2 C -8.6,11.6 -10.5,12.4 -12.6,13.5 Z", "#FFFFFF");
+                break;
+            case Species.Panda:
+                art.Oval(4, 14.5, 6.5, 6.5, "#41414C");
+                break;
+            default:
+                const string cat = "M 10,20 C 1,22 -4,14 0,9 C 3,5 3,2 0,0";
+                Rope(cat, 4.4, coat.Fur);
+                art.Line("M -2.6,13.6 L 0.6,12.4 M -0.6,7.2 L 2.6,8.6 M 2.4,18 L 3.4,15.4", coat.Shade, 1.5);
+                art.Line("M 1.6,2 C 1.2,1.1 0.7,0.5 0,0", coat.Cream, 3.4);
+                break;
+        }
+    }
+
+    void Head(Coat dark)
+    {
+        if (Species != Species.Dog) Ears(dark);
+        Blob(head, "M 19.6,11 C 19.4,5.5 23.5,2.6 29.5,2.6 C 35.5,2.6 39.6,5.5 39.4,11 C 39.2,15.8 35,18.4 29.5,18.4 C 24,18.4 19.8,15.8 19.6,11 Z", coat);
+        switch (Species)
+        {
+            case Species.Cat:
+                head.Line("M 29.5,3.4 L 29.5,6 M 27,3.8 L 27.4,5.6 M 32,3.8 L 31.6,5.6 M 20.3,9.6 L 22,10 M 38.7,9.6 L 37,10", coat.Shade, 1.2);
+                break;
+            case Species.Dog:
+                head.Shape("M 31.5,4.2 C 36,3.6 38.6,7 38.2,11 C 36.5,13.6 32.4,13 31.6,9.5 Z", "#C07C46").Opacity = 0.75;
+                break;
+            case Species.Squirrel:
+                head.Shape("M 27,3.2 C 28,6 28,7 28.6,9 L 31.4,9 C 32,7 32,6 33,3.2 C 31,2.6 29,2.6 27,3.2 Z", "#FFC08F").Opacity = 0.6;
+                break;
+            case Species.Fox:
+                head.Shape("M 19.8,10.6 C 23,9.8 27,11 29,14 L 32.4,14 C 33.6,11 36.6,9.8 39.2,10.6 C 39.2,15.6 35,18 29.5,18 C 24,18 19.9,15.6 19.8,10.6 Z", "#FFFFFF");
+                break;
+            case Species.Panda:
+                head.Shape("M 23.6,8.4 C 25,5.8 29,6.4 29.4,9 C 29.6,12 27,14.4 24.4,13.8 C 22.4,13 22.6,10 23.6,8.4 Z M 38,8.4 C 36.6,5.8 32.8,6.4 32.4,9 C 32.2,12 34.8,14.4 37.2,13.8 C 39,13 38.8,10 38,8.4 Z", "#41414C");
+                break;
+        }
+        // Muzzle, cheeks, mouth, nose.
+        if (Species != Species.Fox) head.Oval(26.6, 11.7, 8.8, 5.8, coat.Cream).Opacity = 0.95;
+        foreach (var x in new[] { 21.3, 35.6 }) head.Put(new Ellipse { Width = 3.4, Height = 2, Fill = Draw.Paint("#80FF7F9C") }, x, 12.8);
+        if (Species == Species.Dog)
+        {
+            head.Shape("M 29.8,14.9 L 32.2,14.9 C 32.6,17.6 29.4,17.6 29.8,14.9 Z", "#FF7D98", "#B8385A");
+            Ears(dark);
+        }
+        if (Species is Species.Rabbit or Species.Squirrel or Species.Mouse) head.Box(30.2, 14.9, 1.7, 1.7, "#FFFFFF", 0.4).Stroke = Draw.Paint("#99" + coat.Line[1..]);
+        head.Line("M 28.8,14.3 C 29.2,15.6 30.8,15.6 31,14.3 C 31.2,15.6 32.8,15.6 33.2,14.3", coat.Line, 0.75);
+        head.Shape("M 29.6,12.5 C 30.3,12 31.7,12 32.4,12.5 C 32.4,13.5 31.4,14.2 31,14.3 C 30.6,14.2 29.6,13.5 29.6,12.5 Z",
+            Species is Species.Dog or Species.Fox or Species.Panda ? "#33211B" : "#E8668A");
+        if (Species is Species.Cat or Species.Mouse or Species.Fox)
+            head.Line("M 24.6,13.6 L 18.6,12.8 M 24.6,14.8 L 19,15.6 M 37,13.6 L 41.8,12.8 M 37,14.8 L 41.4,15.6", "#99" + coat.Line[1..], 0.45);
+
+        string ink = Species == Species.Panda ? "#FFFFFF" : "#2B1B14";
+        foreach (var x in new[] { 24.7, 33.0 })
+        {
+            open.Put(new Ellipse
+            {
+                Width = 3.9, Height = 5, Stroke = Species == Species.Panda ? Brushes.White : null, StrokeThickness = 0.5,
+                Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { new(Draw.Rgb("#1E1210"), 0.35), new(Draw.Rgb(coat.Iris), 1) } },
+            }, x, 7.1);
+            open.Oval(x + 0.55, 7.7, 1.6, 1.8, "#FFFFFF", flat: true);
+            open.Oval(x + 2.3, 10.2, 0.8, 0.8, "#FFFFFF", flat: true);
+            closed.Line($"M {x},9.8 C {x + 1},11.2 {x + 2.9},11.2 {x + 3.9},9.8", ink, 0.9);
+            happy.Line($"M {x},10.6 C {x + 1},8 {x + 2.9},8 {x + 3.9},10.6", ink, 1.1);
+        }
+        if (Species == Species.Dog) open.Line("M 24.6,8 L 23.5,7 M 25.4,7.2 L 24.7,6 M 36.9,8 L 38,7 M 36.1,7.2 L 36.8,6", "#2B1B14", 0.6); // lashes
+        foreach (var eyes in new[] { open, closed, happy }) head.Children.Add(eyes);
+        if (Species == Species.Dog)
+        {
+            head.Shape("M 24,3.6 C 20.6,0.4 19,2 19.6,5.6 C 20.6,7.4 22.6,6.4 24,3.6 Z M 24,3.6 C 27.2,0 29,1.6 28.4,5 C 27.2,6.8 25.4,6 24,3.6 Z", "#FF6FA0", "#A82B5C");
+            head.Oval(22.7, 2.4, 2.6, 2.6, "#E0457B").Stroke = Draw.Paint("#A82B5C");
+        }
+    }
+
+    /// <summary>One ear, drawn twice: the right one is its mirror image.</summary>
+    void Ears(Coat dark)
+    {
+        foreach (var turn in new[] { leftEar, rightEar })
+        {
+            var ear = new Canvas { RenderTransform = turn };
+            switch (Species)
+            {
+                case Species.Dog:
+                    Blob(ear, "M 23.6,3.8 C 18.6,2.8 15.8,8 16.4,14 C 16.8,17.6 21,17.6 22,13.6 C 22.6,10.6 23.4,7.4 24.6,5 Z", dark);
+                    break;
+                case Species.Squirrel:
+                    Blob(ear, "M 20.8,8 C 19.4,3 20.4,-1.4 22.6,-4.4 C 25.6,-2.2 27.4,1 27.6,4 Z", coat);
+                    ear.Shape("M 22,5.6 C 21.4,2.6 21.9,0.4 23,-1.4 C 24.7,0.4 25.6,2.4 25.7,4 Z", "#FFC7A8");
+                    ear.Line("M 22.6,-4 L 21.8,-6.6 M 22.6,-4 L 23.4,-6.4", coat.Line, 0.8);
+                    break;
+                case Species.Mouse:
+                    ear.Put(new Ellipse { Width = 11.5, Height = 11.5, Fill = Fur(coat), Stroke = Draw.Paint(coat.Line), StrokeThickness = 0.8 }, 15.4, -4.6);
+                    ear.Oval(17.4, -2.5, 7.4, 7.4, "#FFB9CB");
+                    break;
+                case Species.Rabbit:
+                    Blob(ear, "M 22.6,5.4 C 19.4,0 18.8,-8 21.4,-10 C 25,-10.6 27.4,-3 27.4,4 Z", coat);
+                    ear.Shape("M 23.4,3.4 C 21.4,-1 21,-6.4 22.4,-7.8 C 24.4,-7.6 25.8,-2 25.9,2.8 Z", "#FFC3CF");
+                    break;
+                case Species.Panda:
+                    ear.Put(new Ellipse { Width = 8.4, Height = 8.4, Fill = Fur(dark), Stroke = Draw.Paint(dark.Line), StrokeThickness = 0.8 }, 18.2, -0.8);
+                    break;
+                default: // cat and fox
+                    double tip = Species == Species.Fox ? -4.4 : -2.6;
+                    Blob(ear, FormattableString.Invariant($"M 20.2,8.6 C 19,4 19.4,0 20.8,{tip} C 24,{tip + 1} 27,1.4 28,4 Z"), coat);
+                    ear.Shape("M 21.6,6.4 C 21,3.6 21.2,1.6 21.9,0 C 23.8,0.8 25.4,2.4 26,4 Z", "#FFB3C0");
+                    if (Species == Species.Fox) ear.Shape("M 20.1,-0.6 L 20.8,-4.4 C 22.8,-3.8 24.6,-2.6 26,-0.8 C 24,-1.6 22,-1.6 20.1,-0.6 Z", "#4E2C22");
+                    break;
+            }
+            head.Children.Add(turn == leftEar ? ear : new Canvas { RenderTransform = new ScaleTransform(-1, 1, 29.5, 0), Children = { ear } });
+        }
+    }
+
+    public override double Tall => 45;
 
     /// <summary>A cat has seven, as everybody knows.</summary>
     public int Lives => Species == Species.Cat ? 7 : 5;
@@ -192,9 +317,23 @@ public class Animal : Actor
     };
 
     /// <summary>Something used during one scene (rod, bag, shower cap).</summary>
-    public void Hold(Action<Canvas>? draw) { held.Children.Clear(); draw?.Invoke(held); }
+    public void Hold(Action<Canvas>? draw) => Put(draw, heldBody, heldHead);
+
     /// <summary>Something kept after the scene ends (new sunglasses).</summary>
-    public void Dress(Action<Canvas>? draw) { Outfit = draw; outfit.Children.Clear(); draw?.Invoke(outfit); }
+    public void Dress(Action<Canvas>? draw)
+    {
+        Outfit = draw;
+        Put(draw, wornBody, wornHead);
+        if (draw == Draw.SpiderSuit) Draw.SpiderMask(wornHead);
+    }
+
+    static void Put(Action<Canvas>? draw, Canvas onBody, Canvas onHead)
+    {
+        onBody.Children.Clear();
+        onHead.Children.Clear();
+        bool hat = draw == Draw.ShowerCap || draw == Draw.TopHat || draw == Draw.Crown || draw == Draw.Shades || draw == Draw.Glasses;
+        draw?.Invoke(hat ? onHead : onBody);
+    }
 
     public Action<Canvas>? Outfit { get; private set; }
 
@@ -203,14 +342,29 @@ public class Animal : Actor
         base.Pose(clock);
         double step = Math.Sin(clock * 16), swing = InAir ? 38 : Moving ? step * 30 : 0;
         for (int i = 0; i < 4; i++) legs[i].Angle = i is 0 or 3 ? swing : -swing;
-        crouch.Y = Sleeping ? 5 : Moving && !InAir ? -Math.Abs(step) : 0;
-        tail.Angle = Species == Species.Squirrel ? Math.Sin(clock * 4) * 5
-            : Sleeping ? 35 : Math.Sin(clock * (Species == Species.Dog ? 14 : Moving ? 10 : 4)) * 16;
-        if (clock > blinkAt + 0.2) blinkAt = clock + 1.5 + Random.Shared.NextDouble() * 3;
-        eyes.ScaleY = Sleeping || clock > blinkAt ? 0.12 : 1;
-        double stretch = InAir ? 1 + Math.Min(0.12, Math.Abs(Vy) / 900) : Sleeping ? 1 + Math.Sin(clock * 2) * 0.03 : 1;
-        Scale.ScaleX = Face * Size / stretch;
-        Scale.ScaleY = Size * stretch;
+        crouch.Y = Sleeping ? 4.5 : Moving && !InAir ? -Math.Abs(step) : 0;
+        shadow.Opacity = InAir ? 0 : 1;
+        breath.ScaleY = 1 + Math.Sin(clock * (Sleeping ? 2 : 3.2)) * 0.025;
+        bob.Y = Sleeping ? 2.5 + Math.Sin(clock * 2) * 0.5 : Math.Sin(clock * 3.2 - 0.6) * 0.5;
+        nod.Angle = Sleeping ? 7 : InAir ? -5 : Moving ? step * 2 : Math.Sin(clock * 0.9) * 3;
+        tail.Angle = Species == Species.Squirrel ? Math.Sin(clock * 4) * 4
+            : Sleeping ? 18 : Math.Sin(clock * (Species == Species.Dog ? 14 : Moving ? 10 : 4)) * 14;
+
+        if (clock > blinkAt + 0.16) blinkAt = clock + 1.5 + Random.Shared.NextDouble() * 3;
+        if (clock > twitchAt + 0.3) twitchAt = clock + 2 + Random.Shared.NextDouble() * 5;
+        double flick = clock > twitchAt ? Math.Sin((clock - twitchAt) * 42) * 7 : 0;
+        leftEar.Angle = flick + (InAir ? -8 : 0);
+        rightEar.Angle = InAir ? -8 : Species == Species.Rabbit ? -14 : 0; // one lazy ear
+        bool shut = Sleeping || clock > blinkAt;
+        Show(happy, InAir && !Sleeping);
+        Show(closed, shut && !(InAir && !Sleeping));
+        Show(open, !shut && !InAir);
+
+        double stretch = InAir ? 1 + Math.Min(0.12, Math.Abs(Vy) / 900) : 1;
+        Scale.ScaleX = Face * Size * Zoom / stretch;
+        Scale.ScaleY = Size * Zoom * stretch;
+
+        static void Show(Canvas eyes, bool on) => eyes.Visibility = on ? Visibility.Visible : Visibility.Hidden;
     }
 }
 
@@ -233,6 +387,18 @@ public class Sign : Actor
 
 public static class Draw
 {
+    public static Color Rgb(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    /// <summary>Soft light from above, so props match the animals.</summary>
+    static Brush Lit(string hex)
+    {
+        var c = Rgb(hex);
+        Color Mix(byte to, double part) => Color.FromArgb(c.A, (byte)(c.R + (to - c.R) * part), (byte)(c.G + (to - c.G) * part), (byte)(c.B + (to - c.B) * part));
+        var brush = new LinearGradientBrush(new GradientStopCollection { new(Mix(255, 0.3), 0), new(c, 0.45), new(Mix(0, 0.14), 1) }, 90);
+        brush.Freeze();
+        return brush;
+    }
+
     public static SolidColorBrush Paint(string hex)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
@@ -248,14 +414,14 @@ public static class Draw
         return child;
     }
 
-    public static Ellipse Oval(this Canvas c, double x, double y, double w, double h, string fill) =>
-        c.Put(new Ellipse { Width = w, Height = h, Fill = Paint(fill) }, x, y);
+    public static Ellipse Oval(this Canvas c, double x, double y, double w, double h, string fill, bool flat = false) =>
+        c.Put(new Ellipse { Width = w, Height = h, Fill = flat || w < 4 ? Paint(fill) : Lit(fill), StrokeThickness = 0.8 }, x, y);
 
     public static Rectangle Box(this Canvas c, double x, double y, double w, double h, string fill, double round = 0) =>
-        c.Put(new Rectangle { Width = w, Height = h, Fill = Paint(fill), RadiusX = round, RadiusY = round }, x, y);
+        c.Put(new Rectangle { Width = w, Height = h, Fill = Lit(fill), StrokeThickness = 0.8, RadiusX = round, RadiusY = round }, x, y);
 
     public static Path Shape(this Canvas c, string data, string fill, string? stroke = null) =>
-        c.Put(new Path { Data = Geometry.Parse(data), Fill = Paint(fill), Stroke = stroke is null ? null : Paint(stroke), StrokeThickness = 0.8, StrokeLineJoin = PenLineJoin.Round }, 0, 0);
+        c.Put(new Path { Data = Geometry.Parse(data), Fill = Lit(fill), Stroke = stroke is null ? null : Paint(stroke), StrokeThickness = 0.8, StrokeLineJoin = PenLineJoin.Round }, 0, 0);
 
     public static Path Line(this Canvas c, string data, string color, double width) =>
         c.Put(new Path { Data = Geometry.Parse(data), Stroke = Paint(color), StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }, 0, 0);
@@ -313,10 +479,10 @@ public static class Draw
 
     public static void Shades(Canvas c)
     {
-        c.Line("M 21,8.5 L 37,8.5", "#111111", 1.4);
-        c.Box(24.5, 7.5, 5.5, 4.5, "#111111", 1.5);
-        c.Box(31.8, 7.5, 5.5, 4.5, "#111111", 1.5);
-        c.Line("M 26,9 L 27,8.7 M 33.3,9 L 34.3,8.7", "#FFFFFF", 0.8);
+        c.Line("M 20,8 L 39,8", "#111111", 1.2);
+        c.Box(23.2, 7, 7, 5.4, "#111111", 2);
+        c.Box(31.5, 7, 7, 5.4, "#111111", 2);
+        c.Line("M 24.8,9 L 26,8.5 M 33.1,9 L 34.3,8.5", "#FFFFFF", 0.8);
     }
 
     public static void TopHat(Canvas c)
@@ -328,7 +494,7 @@ public static class Draw
 
     public static void Glasses(Canvas c)
     {
-        foreach (var x in new[] { 24.5, 31.5 }) c.Put(new Ellipse { Width = 6, Height = 6, Stroke = Paint("#26215C"), StrokeThickness = 1.1 }, x, 7);
+        foreach (var x in new[] { 22.9, 31.2 }) c.Put(new Ellipse { Width = 7.5, Height = 7.5, Fill = Paint("#33FFFFFF"), Stroke = Paint("#26215C"), StrokeThickness = 0.8 }, x, 5.9);
     }
 
     public static void Rod(Canvas c)
@@ -389,12 +555,17 @@ public static class Draw
 
     public static void SpiderSuit(Canvas c)
     {
-        c.Shape("M 8,17 C 9,11 20,10 30,13 L 31,20 C 26,26 11,26 8,20 Z", "#185FA5");
-        c.Shape("M 9,15 C 13,10 25,10 30,13 L 30,18 L 9,18 Z", "#E24B4A");
-        c.Oval(21, 3, 17, 15, "#E24B4A");
-        c.Line("M 29.5,3 L 29.5,18 M 21.5,10.5 L 37.5,10.5 M 24,5 L 35,16 M 35,5 L 24,16", "#791F1F", 0.6);
-        c.Shape("M 23.5,7 L 29,10.5 C 28,13 24,12.5 23.5,7 Z M 36,7 L 30.5,10.5 C 31.5,13 35.5,12.5 36,7 Z", "#FFFFFF", "#111111");
-        c.Line("M 18,14 L 21,17 M 21,14 L 18,17 M 19.5,13 L 19.5,18", "#111111", 0.9);
+        c.Shape("M 7,19 C 6,12 13,10 20,11 C 28,11 32,14 32,19 C 32,24 27,26 19,26 C 11,26 7.5,24 7,19 Z", "#1F6FC0", "#123F70");
+        c.Shape("M 7.4,17 C 8,11.6 14,10.4 20,11 C 28,11 32,14 32,18.4 C 24,20.6 14,20.6 7.4,17 Z", "#E5383B", "#7D1518");
+        c.Line("M 12,11.4 C 11,14 11,17 12,19 M 16.5,10.8 C 15.8,14 15.8,17 16.4,19.8", "#7D1518", 0.5);
+    }
+
+    /// <summary>In the enlarged space of the head.</summary>
+    public static void SpiderMask(Canvas c)
+    {
+        c.Shape("M 19.6,11 C 19.4,5.5 23.5,2.6 29.5,2.6 C 35.5,2.6 39.6,5.5 39.4,11 C 39.2,15.8 35,18.4 29.5,18.4 C 24,18.4 19.8,15.8 19.6,11 Z", "#E5383B", "#7D1518");
+        c.Line("M 30.5,11.5 L 30.5,2.8 M 30.5,11.5 L 30.5,18.2 M 30.5,11.5 L 20,8 M 30.5,11.5 L 39.2,8 M 30.5,11.5 L 21.5,15.6 M 30.5,11.5 L 38,15.4 M 30.5,11.5 L 24.4,3.8 M 30.5,11.5 L 36,4 M 26.6,10.2 C 27.4,8.6 28.8,7.8 30.5,7.6 C 32.2,7.8 33.6,8.6 34.4,10.2 M 26.8,13.2 C 27.8,14.6 29,15.4 30.5,15.5 C 32,15.4 33.2,14.6 34.2,13.2", "#7D1518", 0.45);
+        c.Shape("M 23,7.4 C 26,7.6 28.8,9.4 29.2,11.6 C 27.4,13.6 23.6,12.8 23,7.4 Z M 38,7.4 C 35,7.6 32.2,9.4 31.8,11.6 C 33.6,13.6 37.4,12.8 38,7.4 Z", "#FFFFFF", "#1A1A1A");
     }
 
     public static void Gift(Canvas c)
