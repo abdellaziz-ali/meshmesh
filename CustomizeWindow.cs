@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace AttendanceIsland;
@@ -105,6 +106,17 @@ public class CustomizeWindow : FormWindow
             rows.Add((animal, name));
             Layout.Children.Add(Row(Label(label, 130), animal, name));
         }
+        // Only the first animal shows unless every screen has its own: say so instead of taking choices that do nothing.
+        var alone = new TextBlock { Text = "في الوضع ده بيظهر أول حيوان بس. عشان يظهروا كلهم اختار «حيوان لكل شاشة».", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Firebrick, Margin = new Thickness(0, 4, 0, 0) };
+        Layout.Children.Add(alone);
+        void ShowUsed()
+        {
+            bool each = mode() == ScreenMode.Each;
+            foreach (var row in rows.Skip(1)) row.Animal.IsEnabled = row.Name.IsEnabled = each;
+            alone.Visibility = each || rows.Count < 2 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        Layout.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => ShowUsed()));
+        ShowUsed();
 
         Heading("الاحتفال بالساعات");
         var party = state.Party;
