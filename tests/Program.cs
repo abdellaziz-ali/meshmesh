@@ -87,16 +87,36 @@ Check("one-time reminder is gone, stale daily is skipped", null, agenda.Due(T(29
 Check("stale daily moves on", T(30, 12), pray.NextAt);
 Check("fifth screen still gets a name", "مشمش", cats.NameOf(4));
 
+var hourly = new Party();
+Check("nothing at the start of a shift", null, hourly.Due(T(28, 8), T(28, 7, 59), T(28, 8)));
+Check("nothing between hours", null, hourly.Due(T(28, 8), T(28, 9, 1), T(28, 9, 59)));
+Check("first hour", "كمّلت ساعة!", hourly.Due(T(28, 8), T(28, 8, 59), T(28, 9)));
+Check("third hour", "كمّلت 3 ساعات!", hourly.Due(T(28, 8), T(28, 10, 59), T(28, 11)));
+Check("asleep for hours: only the latest", "كمّلت 5 ساعات!", hourly.Due(T(28, 8), T(28, 9, 30), T(28, 13, 10)));
+Check("no shift, no party", null, hourly.Due(null, T(28, 8, 59), T(28, 9)));
+var half = new Party { Hours = 2.5 };
+Check("two and a half hours", "كمّلت 5 ساعات!", half.Due(T(28, 8), T(28, 12, 59), T(28, 13)));
+var single = new Party { Hours = 8, Once = true };
+Check("once", "كمّلت 8 ساعات!", single.Due(T(28, 8), T(28, 15, 59), T(28, 16)));
+Check("once is not repeated", null, single.Due(T(28, 0), T(28, 15, 59), T(28, 16)));
+var clock = new Party { Hours = 1, From = CountFrom.Midnight };
+Check("on the hour", "الساعة 14:00", clock.Due(null, T(28, 13, 59), T(28, 14)));
+Check("at midnight", "الساعة 00:00", clock.Due(null, T(28, 23, 59), T(29, 0)));
+Check("off", null, new Party { Blast = Blast.None }.Due(T(28, 8), T(28, 8, 59), T(28, 9)));
+Check("damaged hours", null, new Party { Hours = 0 }.Due(T(28, 8), T(28, 8, 59), T(28, 9)));
+
 var dir = Path.Combine(Path.GetTempPath(), "attendance-" + Guid.NewGuid());
 var store = new Store(dir);
 a = New(); a.Begin(T(27, 8, 15)); a.Finish(T(27, 16, 5)); a.Begin(T(28, 8, 19));
 a.State.Screens = ScreenMode.Roam; a.State.Reminders.Add(pray); a.State.Platforms["S2"] = new Platform(400, 90);
+a.State.Party.Hours = 1.5; a.State.Party.Blast = Blast.Explosion;
 store.SaveState(a.State);
 var back = store.LoadState();
 Check("running shift survives restart", T(28, 8, 19), back.ActiveStart);
 Check("log survives restart", new Session(T(27, 8, 15), T(27, 16, 5)), back.Sessions.Single());
 Check("reminder survives restart", (pray.Text, pray.NextAt), (back.Reminders[0].Text, back.Reminders[0].NextAt));
 Check("screen mode survives restart", ScreenMode.Roam, back.Screens);
+Check("celebration survives restart", (1.5, Blast.Explosion), (back.Party.Hours, back.Party.Blast));
 Check("platform place survives restart", new Platform(400, 90), back.Platforms["S2"]);
 File.WriteAllText(Path.Combine(dir, "state.json"), """{ "ShowPet": true, "Sessions": [] }""");
 Check("older file gets the new defaults", ScreenMode.Each, store.LoadState().Screens);

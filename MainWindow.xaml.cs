@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     bool askingFinish;
     readonly Agenda agenda;
     Alert? alert;
+    DateTime lastTick = DateTime.Now;
+    /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
+    string? owed;
     Session? finished;
     Point? pressedAt;
 
@@ -72,6 +75,16 @@ public partial class MainWindow : Window
         var idle = IdleTime();
         if (world is not null) world.Away = idle > TimeSpan.FromMinutes(3);
         if (idle < TimeSpan.FromMinutes(1) && attendance.Seen(now)) Save();
+
+        var shiftStart = attendance.ForgotToFinish(now) ? null : state.ActiveStart;
+        owed = state.Party.Due(shiftStart, lastTick, now) ?? owed;
+        lastTick = now;
+        if (state.Party.From == CountFrom.Shift && shiftStart is null) owed = null;
+        if (owed is not null && idle < TimeSpan.FromMinutes(3) && !Celebration.Unwelcome)
+        {
+            Celebrate(state.Party.Blast, owed, state.Party.Sound);
+            owed = null;
+        }
 
         var wanted = FindAlert(now);
         if (!Equals(wanted?.Key, alert?.Key))
@@ -361,6 +374,7 @@ public partial class MainWindow : Window
     }
 
     void ToggleAutostart(object s, RoutedEventArgs e) => App.Autostart = AutostartItem.IsChecked;
+    public void Celebrate(Blast blast, string text, bool sound) => Celebration.Run(this, blast, text, sound);
     public void PlayScene(int scene) => world?.Play(scene);
 
     // ---- Animals ----
@@ -400,7 +414,7 @@ public partial class MainWindow : Window
     void Customize(object s, RoutedEventArgs e)
     {
         var screens = Screens.All();
-        if (new CustomizeWindow(state, screens.Count, Screens.Nearest(screens, IslandTop)).ShowDialog() != true) return;
+        if (new CustomizeWindow(state, screens.Count, Screens.Nearest(screens, IslandTop), Celebrate).ShowDialog() != true) return;
         if (state.Tool != Tool.Focus) state.TimerEnds = null;
         Save();
         Show(alert is null ? Resting : View.Nudge);

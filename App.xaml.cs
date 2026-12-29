@@ -13,7 +13,7 @@ public partial class App : Application
     void OnStartup(object sender, StartupEventArgs e)
     {
         // Options: --autostart (enable start with Windows), --data <folder> (separate data, used for testing),
-        // --play <n> (open with cat scene n)
+        // --play <n> (open with cat scene n), --party <Fireworks|Explosion> (celebrate at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
         string data = Path.GetFullPath(custom ? e.Args[i + 1] : Path.Combine(AppContext.BaseDirectory, "..", "data"));
@@ -26,6 +26,9 @@ public partial class App : Application
         int play = Array.IndexOf(e.Args, "--play");
         if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene))
             window.Dispatcher.BeginInvoke(() => window.PlayScene(scene), System.Windows.Threading.DispatcherPriority.Background);
+        int party = Array.IndexOf(e.Args, "--party");
+        if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))
+            window.Dispatcher.BeginInvoke(() => window.Celebrate(blast, "تجربة!", false), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     public static bool Autostart

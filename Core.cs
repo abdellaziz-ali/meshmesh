@@ -78,6 +78,35 @@ public class Agenda(List<Reminder> list)
     public void Snooze(Reminder r, DateTime now) => r.NextAt = now.AddMinutes(10);
 }
 
+public enum Blast { None, Fireworks, Explosion, Surprise }
+
+public enum CountFrom { Shift, Midnight }
+
+/// <summary>A celebration on every screen each time some hours have passed.</summary>
+public class Party
+{
+    public const double Least = 0.25, Most = 24;
+
+    public Blast Blast { get; set; } = Blast.Fireworks;
+    public double Hours { get; set; } = 1;
+    /// <summary>Only the first time in a shift or a day, instead of every time.</summary>
+    public bool Once { get; set; }
+    public CountFrom From { get; set; }
+    public bool Sound { get; set; }
+
+    /// <summary>What to celebrate if the hours were reached after <paramref name="before"/> and by <paramref name="now"/>.</summary>
+    public string? Due(DateTime? shift, DateTime before, DateTime now)
+    {
+        if (Blast == Blast.None || Hours < Least) return null;
+        if ((From == CountFrom.Midnight ? before.Date : shift) is not { } start) return null;
+        int Times(DateTime t) => Math.Clamp((int)((t - start).TotalHours / Hours), 0, Once ? 1 : int.MaxValue);
+        int times = Times(now);
+        if (times <= Times(before)) return null;
+        var passed = TimeSpan.FromHours(times * Hours);
+        return From == CountFrom.Midnight ? "الساعة " + Text.Clock(start + passed) : $"كمّلت {Text.Duration(passed)}!";
+    }
+}
+
 /// <summary>Where the user put the platform of one screen.</summary>
 public record Platform(double Middle, double Top);
 
@@ -99,6 +128,7 @@ public class State
     public DateTime? TimerEnds { get; set; }
     public bool OnBreak { get; set; }
     public List<Reminder> Reminders { get; set; } = [];
+    public Party Party { get; set; } = new();
     /// <summary>By screen name, for the screens without the island.</summary>
     public Dictionary<string, Platform> Platforms { get; set; } = [];
     public double? Left { get; set; }

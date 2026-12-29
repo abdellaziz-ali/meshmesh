@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -14,7 +15,7 @@ public enum Mood { Normal, Alert, Party }
 /// <summary>The connected screens, left to right, in the same units as Window.Left and Window.Top.</summary>
 public static class Screens
 {
-    public record Info(string Name, Rect Area);
+    public record Info(string Name, Rect Area, Rect Full);
 
     public static List<Info> All()
     {
@@ -24,19 +25,67 @@ public static class Screens
         {
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
             if (GetMonitorInfo(monitor, ref info))
-                found.Add(new Info(info.Name, new Rect(info.Work.Left / scale, info.Work.Top / scale,
-                    (info.Work.Right - info.Work.Left) / scale, (info.Work.Bottom - info.Work.Top) / scale)));
+                found.Add(new Info(info.Name, info.Work.ToRect(scale), info.Full.ToRect(scale)));
             return true;
         }, 0);
         return [.. found.OrderBy(s => s.Area.Left).ThenBy(s => s.Area.Top)];
     }
+
+    /// <summary>What a screen shows now, in its real pixels. Null if Windows does not allow it.</summary>
+    public static BitmapSource? Photo(string name)
+    {
+        const int copyWithLayers = 0x40CC0020;
+        nint before = SetThreadDpiAwarenessContext(-4); // per monitor: real pixels, also on a scaled screen
+        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = 0;
+        try
+        {
+            Edges at = default;
+            EnumDisplayMonitors(0, 0, (nint monitor, nint _, ref Edges _, nint _) =>
+            {
+                var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref info) && info.Name == name) at = info.Full;
+                return true;
+            }, 0);
+            int width = at.Right - at.Left, height = at.Bottom - at.Top;
+            bitmap = CreateCompatibleBitmap(screen, width, height);
+            if (width == 0 || bitmap == 0) return null;
+            nint old = SelectObject(memory, bitmap);
+            bool copied = BitBlt(memory, 0, 0, width, height, screen, at.Left, at.Top, copyWithLayers);
+            SelectObject(memory, old);
+            if (!copied) return null;
+            var photo = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            photo.Freeze();
+            return photo;
+        }
+        finally
+        {
+            if (bitmap != 0) DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(0, screen);
+            SetThreadDpiAwarenessContext(before);
+        }
+    }
+
+    [DllImport("user32.dll")] static extern nint SetThreadDpiAwarenessContext(nint context);
+    [DllImport("user32.dll")] static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleBitmap(nint dc, int width, int height);
+    [DllImport("gdi32.dll")] static extern nint SelectObject(nint dc, nint item);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(nint item);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int how);
 
     /// <summary>Index of the screen that holds this point, or the closest one.</summary>
     public static int Nearest(List<Info> all, Point p) => all.IndexOf(all.MinBy(s =>
         Math.Pow(p.X - Math.Clamp(p.X, s.Area.Left, s.Area.Right), 2) + Math.Pow(p.Y - Math.Clamp(p.Y, s.Area.Top, s.Area.Bottom), 2))!);
 
     delegate bool MonitorFound(nint monitor, nint hdc, ref Edges area, nint data);
-    [StructLayout(LayoutKind.Sequential)] struct Edges { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct Edges
+    {
+        public int Left, Top, Right, Bottom;
+        public readonly Rect ToRect(double scale) => new(Left / scale, Top / scale, (Right - Left) / scale, (Bottom - Top) / scale);
+    }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct MonitorInfo
     {
@@ -142,7 +191,7 @@ public class Spot
 
 public static class WindowStyles
 {
-    public const int ToolWindow = 0x80, NoActivate = 0x08000000;
+    public const int ToolWindow = 0x80, NoActivate = 0x08000000, ClickThrough = 0x20;
     [DllImport("user32.dll")] static extern int GetWindowLong(nint window, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(nint window, int index, int value);
 

@@ -8,6 +8,12 @@ A small always-on-top Windows widget, styled like the iPhone Dynamic Island, wit
 - **Focus**: a countdown for focus and break, with your own lengths.
 - **Reminders**: shows the next reminder. Reminders (once, daily, or every N minutes) ring in every mode, and the animals on all screens hold up the text.
 
+## Hourly celebration
+
+Every hour of the shift, or after any number of hours, every screen shows fireworks or breaks to pieces and mends itself. In the customize window choose the effect, how many hours (0.25 to 24), every time or once, counting from the start of the shift or from midnight, and whether it has sound.
+
+It waits while you are away or while a full-screen program or presentation is running. Click a broken screen to end it at once. For the breaking effect the widget takes a picture of the screens, which stays in memory and is never saved.
+
 ## Animals
 
 - Cat, dog, squirrel, mouse, rabbit, fox or panda, chosen and named per screen.
@@ -21,4 +27,4 @@ Data stays in `data/` (not committed): `state.json` is the log and choices, `set
 Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n.
+Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n, `--party Fireworks` or `--party Explosion` celebrates at once.

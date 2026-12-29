@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -20,7 +21,8 @@ public abstract class FormWindow : Window
         FontSize = 14;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true; // or the island would cover it
-        Content = Layout;
+        MaxHeight = SystemParameters.WorkArea.Height;
+        Content = new ScrollViewer { Content = Layout, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     protected void Heading(string text) =>
@@ -53,6 +55,14 @@ public abstract class FormWindow : Window
         return () => buttons.First(b => b.Button.IsChecked == true).Value;
     }
 
+    /// <summary>A list in the order of the enum or of the flag (false, true).</summary>
+    protected static ComboBox Pick(int current, string name, double width, params string[] options)
+    {
+        var list = new ComboBox { ItemsSource = options, SelectedIndex = current, Width = width, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(list, name);
+        return list;
+    }
+
     protected static Button Action(string text, RoutedEventHandler onClick)
     {
         var button = new Button { Content = text, MinWidth = 90, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 8, 0) };
@@ -66,7 +76,7 @@ public class CustomizeWindow : FormWindow
 {
     static readonly string[] AnimalNames = ["قطة", "كلبة", "سنجاب", "فار", "أرنب", "تعلب", "باندا"]; // in the order of Species
 
-    public CustomizeWindow(State state, int screens, int home) : base("تخصيص", 430)
+    public CustomizeWindow(State state, int screens, int home, Action<Blast, string, bool> celebrate) : base("تخصيص", 430)
     {
         Heading("الويدجت بتعمل إيه؟");
         var tool = Choice(state.Tool,
@@ -90,12 +100,22 @@ public class CustomizeWindow : FormWindow
             // The island's screen comes first, then the others from left to right.
             int screen = i == 0 ? home : i <= home ? i - 1 : i;
             string label = i == 0 ? "شاشة الويدجت" : $"شاشة {screen + 1} من الشمال";
-            var animal = new ComboBox { ItemsSource = AnimalNames, SelectedIndex = (int)state.AnimalOf(i), Width = 100, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(animal, "حيوان " + label);
+            var animal = Pick((int)state.AnimalOf(i), "حيوان " + label, 100, AnimalNames);
             var name = Field(state.NameOf(i), "اسم " + label, 130, 14);
             rows.Add((animal, name));
             Layout.Children.Add(Row(Label(label, 130), animal, name));
         }
+
+        Heading("الاحتفال بالساعات");
+        var party = state.Party;
+        var blast = Pick((int)party.Blast, "نوع الاحتفال", 230, "من غير احتفال", "ألعاب نارية", "تفجير الشاشة", "مفاجأة (واحدة من الاتنين)");
+        var sound = new CheckBox { Content = "بصوت", IsChecked = party.Sound, VerticalAlignment = VerticalAlignment.Center };
+        var once = Pick(party.Once ? 1 : 0, "التكرار", 130, "كل", "مرة واحدة بعد");
+        var hours = Field(party.Hours.ToString(CultureInfo.InvariantCulture), "عدد الساعات", 50, 5);
+        var from = Pick((int)party.From, "الحساب من", 230, "بداية الدوام", "نص الليل (على راس الساعة)");
+        Layout.Children.Add(Row(blast, Action("جرّب", (_, _) => celebrate((Blast)blast.SelectedIndex, "تجربة!", sound.IsChecked == true))));
+        Layout.Children.Add(Row(once, hours, Label("  ساعة", 60), sound));
+        Layout.Children.Add(Row(Label("الحساب من"), from));
 
         var error = new TextBlock { Foreground = Brushes.Firebrick, Margin = new Thickness(0, 8, 0, 0) };
         Layout.Children.Add(error);
@@ -106,6 +126,17 @@ public class CustomizeWindow : FormWindow
                 error.Text = "اكتب عدد دقايق من 1 لـ 600.";
                 return;
             }
+            if (!double.TryParse(hours.Text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double every)
+                || every is < Party.Least or > Party.Most)
+            {
+                error.Text = "اكتب عدد ساعات من 0.25 (ربع ساعة) لـ 24.";
+                return;
+            }
+            state.Party = new Party
+            {
+                Blast = (Blast)blast.SelectedIndex, Hours = every, Once = once.SelectedIndex == 1,
+                From = (CountFrom)from.SelectedIndex, Sound = sound.IsChecked == true,
+            };
             (state.FocusMinutes, state.BreakMinutes, state.Tool, state.Screens) = (focusMinutes, restMinutes, tool(), mode());
             // Keep the choices made for screens that are not connected now.
             state.Animals = [.. rows.Select(r => (Species)r.Animal.SelectedIndex), .. state.Animals.Skip(rows.Count)];
