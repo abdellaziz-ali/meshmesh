@@ -222,7 +222,7 @@ public class World
     DateTime last = DateTime.UtcNow;
     Mood mood;
     string? notice;
-    bool away, closed;
+    bool away, resting, closed;
 
     public World(Window owner, State state, Func<double> islandWidth, Point island, Action save)
     {
@@ -288,27 +288,28 @@ public class World
         if (mood == next && notice == text) return;
         bool all = text is not null || notice is not null;
         (mood, notice) = (next, text);
-        if (mood != Mood.Normal) StopDuet(all ? null : pets[0]);
+        if (mood != Mood.Normal) planned = null;
+        // Animals in a shared scene finish it first: cut short, a visitor would vanish halfway and be back home.
         foreach (var p in all ? pets : pets.Take(1)) if (duet?.Has(p) != true) p.Feel(mood, text);
     }
 
-    /// <summary>Nobody at the computer: the animals sleep and the animation stops completely.</summary>
-    public bool Away
+    /// <summary>Nobody at the computer: the animals sleep and the animation stops completely, once a shared scene is over.</summary>
+    public bool Away { set { away = value; RestOrWake(); } }
+
+    void RestOrWake()
     {
-        set
-        {
-            if (away == value) return;
-            away = value;
-            if (away) StopDuet();
-            foreach (var p in pets) p.Rest(away);
-            Wake();
-        }
+        bool rest = away && duet is null;
+        if (resting == rest) return;
+        resting = rest;
+        if (rest) planned = null;
+        foreach (var p in pets) if (duet?.Has(p) != true) p.Rest(rest);
+        Wake();
     }
 
     void Wake()
     {
         last = DateTime.UtcNow;
-        timer.IsEnabled = !closed && !away && SystemParameters.ClientAreaAnimation;
+        timer.IsEnabled = !closed && !resting && SystemParameters.ClientAreaAnimation;
         Place();
     }
 
@@ -364,7 +365,13 @@ public class World
         duet = null;
         nextDuet = Clock + 45 + Random.Shared.NextDouble() * 60;
         ended.ClearStage();
-        foreach (var p in pets.Where(ended.Has)) p.Settle();
+        foreach (var p in pets.Where(ended.Has))
+        {
+            p.Settle();
+            // What happened meanwhile.
+            if (notice is not null || p == pets[0]) p.Feel(mood, notice); else p.Feel(Mood.Normal, null);
+        }
+        RestOrWake();
     }
 
     // ---- Places. "Row" x runs across all screens as if they stood side by side. ----
