@@ -20,7 +20,7 @@ public static class Armory
         [Species.Mouse] = new(Draw.CheeseCannon, Draw.Cheese, 11, 8, "#EF9F27"),
         [Species.Rabbit] = new(Draw.CarrotLauncher, Turned(Draw.Carrot, new(-1, 0, 0, 1, 18, 0)), 18, 9, "#EF9F27"),
         [Species.Fox] = new(Draw.SmokeBomb, Draw.Snowball, 11, 11, "#E6F1FB"),
-        [Species.Panda] = new(Draw.Spear, Turned(Draw.Spear, Level), 35, 8, "#5DCAA5"),
+        [Species.Panda] = new(Draw.Spear, Turned(Draw.Spear, Level), 35, 15, "#5DCAA5"),
         [Species.Giraffe] = new(Draw.LeafBow, Draw.Arrow, 22, 7, "#5DCAA5"),
         [Species.Lion] = new(Draw.WoodSword, Draw.Snowball, 11, 11, "#EF9F27"),
         [Species.Penguin] = new(Draw.FishLauncher, Turned(Draw.Fish, new(-1, 0, 0, 1, 16, 0)), 16, 9, "#85B7EB"),
@@ -30,7 +30,7 @@ public static class Armory
 
     public static Arm Of(Species kind) => arms[kind];
 
-    /// <summary>The spear stands aslant in the paw. In the air it lies flat.</summary>
+    /// <summary>The spear stands aslant in the paw. In the air it lies flat, its pole in the middle of the box and the ribbon below.</summary>
     static Matrix Level
     {
         get
@@ -38,8 +38,8 @@ public static class Armory
             var m = Matrix.Identity;
             m.Translate(-30, -28);
             m.Rotate(53.4);
-            m.Scale(0.8, 0.8);
-            m.Translate(0.5, 4);
+            m.Scale(0.715, 0.715);
+            m.Translate(1.3, 7.5);
             return m;
         }
     }
@@ -85,6 +85,7 @@ public static partial class Draw
 
     public static void CheeseCannon(Canvas c)
     {
+        c.Line("M 45,19 L 33.4,21.4", "#A5652A", 3.4);
         c.Shape("M 36.6,11.4 L 54,-0.6 L 60,10.6 L 40,18.4 Z", "#FFD04A", "#A8690E");
         foreach (var (x, y, d) in new[] { (41.6, 10.0, 3.6), (47, 5.4, 4.4), (50.4, 9.4, 3) }) c.Oval(x, y, d, d, "#D9901A");
         c.Line("M 54.4,0.6 L 59.6,10.2", "#7A4A08", 3.2);
@@ -94,7 +95,7 @@ public static partial class Draw
 
     public static void CarrotLauncher(Canvas c)
     {
-        c.Line("M 44,17 L 40,25", "#1F4E8A", 3.2);
+        c.Line("M 45,17 L 41,22 L 33.4,22", "#1F4E8A", 3.2);
         c.Line("M 40,14 L 33.4,12 M 40,15 L 33,17 M 40,15 L 35,21", "#5FA52A", 2.2);
         c.Shape("M 52,5.4 C 57,2.4 63,0.6 68,0 C 65,5 60.6,9.6 55,12.6 Z", "#F58A2C", "#993C1D");
         c.Shape("M 38.6,11 L 52.6,4 L 56.4,13 L 42.4,20 Z", "#4E8FE0", "#1F4E8A");
@@ -159,7 +160,7 @@ public static partial class Draw
 
     public static void WaterCannon(Canvas c)
     {
-        c.Line("M 45,14 L 42,22", "#E5383B", 3.6);
+        c.Line("M 46,14 L 42,21.4 L 33.4,21.4", "#E5383B", 3.6);
         c.Oval(41, -3, 14, 12, "#5AB4F0").Stroke = Paint("#1F5E98");
         c.Box(38.6, 7.6, 19, 8, "#FFD04A", 3).Stroke = Paint("#A8690E");
         c.Box(56.6, 8.8, 5.6, 5.6, "#E5383B", 1).Stroke = Paint("#7D1518");
