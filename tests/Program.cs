@@ -402,6 +402,29 @@ late.Seen(T(28, 22)); // places at 23, 1, 3 and 5
 late.Fought(true, T(29, 3));
 Check("a place after the war day has ended never comes", null, late.Next(T(29, 3, 30)));
 
+// The clock is set back.
+(war, day, _) = Wars();
+war.Fought(false, T(28, 9)); war.Cut(T(28, 20));
+Check("a cut in the future holds nothing back", (new Call(Alarm.Massive), (DateTime?)T(28, 13, 5)), (war.Due(T(28, 13, 5)), war.Next(T(28, 13, 5))));
+(war, day, _) = Wars();
+war.Fought(false, T(28, 15)); war.Over(T(28, 15, 1));
+Check("nor does a war in the future", (new Call(Alarm.Massive), (DateTime?)T(28, 13), (DateTime?)T(28, 13, 30)), (war.Due(T(28, 13, 30)), war.Next(T(28, 9)), war.Next(T(28, 13, 30))));
+length = 0;
+var none = new Campaign(new State(), () => new WarChoices(), () => length);
+none.Seen(T(28, 8));
+Check("a day of no hours, before its beginning", null, none.Due(T(28, 7, 59)));
+
+// At least one massive war a day, whatever is changed.
+(war, day, wanted) = Wars();
+war.Fought(false, T(28, 12, 10)); war.Over(T(28, 12, 11));
+wanted.PerDay = 1; // its place is 12:00
+Check("fewer wars do not lose the massive one", ((Call?)null, new Call(Alarm.Massive), (DateTime?)T(28, 12, 31)), (war.Due(T(28, 12, 30)), war.Due(T(28, 12, 31)), war.Next(T(28, 12, 30))));
+war.Fought(true, T(28, 12, 31));
+Check("and it is not repeated", ((Call?)null, (DateTime?)null), (war.Due(T(28, 20)), war.Next(T(28, 20))));
+bool repeated = false;
+for (int n = 1; n <= 12; n++) { wanted.PerDay = n; for (var t = T(28, 12, 52); t < T(29, 4); t = t.AddMinutes(10)) repeated |= war.Due(t)?.Kind == Alarm.Massive; }
+Check("by no number of wars", false, repeated);
+
 foreach (var (name, json) in new[] {
     ("no list of shown", """{ "War": { "Began": "2026-12-28T08:00:00", "Shown": null } }"""),
     ("no results", """{ "War": { "Began": "2026-12-28T08:00:00", "Edge": null } }"""),

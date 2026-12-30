@@ -269,7 +269,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         }
         c.Put(new TextBlock
         {
-            Text = plan switch { Tactic.Ambush => "كمين", Tactic.Siege => "حصار", Tactic.Raid => "هجوم مفاجئ", _ => "سرّي جدًا" }, Width = 58, FontSize = 9.5,
+            Text = plan is { } known ? War.PlanNames[known] : "سرّي جدًا", Width = 58, FontSize = 9.5,
             FontWeight = FontWeights.Bold, Foreground = Draw.Paint("#5E3410"), TextAlignment = TextAlignment.Center, FlowDirection = FlowDirection.RightToLeft,
         }, 0, 22);
         return c;

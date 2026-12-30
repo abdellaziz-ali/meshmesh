@@ -2,7 +2,7 @@ namespace AttendanceIsland;
 
 public partial class World
 {
-    /// <summary>One side of a massive war: its animals from left to right, and the islands they live on.
+    /// <summary>One side of a war or a preparation: its animals from left to right, and the islands they live on.
     /// Without animals it is an army of dummies, on the island of the lone animal it faces.</summary>
     public record Force(Pet[] Pets, Spot[] Islands);
 

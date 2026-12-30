@@ -47,7 +47,7 @@ public class Group(World world, Pet[] cast, Func<Group, IEnumerator> play) : Act
         {
             // Wider apart than they live, so that no weapon lies over a neighbour.
             (all[i].Free, all[i].X) = (true, (i - (all.Length - 1) / 2.0) * 105);
-            all[i].Dress(Draw.Helmet);
+            Costume(all[i], Draw.Helmet);
             all[i].Hold(Armory.Of(all[i].Species).Weapon);
         }
         for (double face = 1; ; face = -face)

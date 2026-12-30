@@ -5,7 +5,7 @@ namespace AttendanceIsland;
 /// <summary>What comes before the battle: the councils, the weapons, and the score over both armies.</summary>
 public partial class War
 {
-    static readonly Dictionary<Tactic, string> plans = new() { [Tactic.Ambush] = "كمين", [Tactic.Siege] = "حصار", [Tactic.Raid] = "هجوم مفاجئ" };
+    internal static readonly Dictionary<Tactic, string> PlanNames = new() { [Tactic.Ambush] = "كمين", [Tactic.Siege] = "حصار", [Tactic.Raid] = "هجوم مفاجئ" };
 
     /// <summary>The general shows its plan on a map. The others nod, argue, or sleep.</summary>
     IEnumerator Council(Army army)
@@ -15,7 +15,7 @@ public partial class War
         {
             foreach (var s in army.All) { Also(Rise(s.Body)); yield return Wait(0.4); }
             yield return Wait(3);
-            var title = Enter(new Sign(plans[army.Tactic]), at: ground);
+            var title = Enter(new Sign(PlanNames[army.Tactic]), at: ground);
             Also(Hover(title, general, body.X));
             foreach (var s in army.All) Also(Shake(s.Body, 1.2, 9, 14));
             Say(body, "...", Amber);
@@ -42,7 +42,7 @@ public partial class War
         Say(body, Pick("بصوا هنا", "الخطة أهي"), Amber);
         for (double t = 0; t < 1; t += dt) { plan.Opacity = t; yield return null; }
         plan.Opacity = 1;
-        var name = Enter(new Sign(plans[army.Tactic]), at: ground);
+        var name = Enter(new Sign(PlanNames[army.Tactic]), at: ground);
         Also(Hover(name, general, body.X));
         yield return Jump(body, 80);
         yield return Wait(4);

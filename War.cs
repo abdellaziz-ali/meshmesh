@@ -155,7 +155,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
         var (ours, theirs) = world.Armies(Cast.Select(p => p.Home));
 
         int Full(Side side) => !massive ? 5 : edge.Stock == side ? 14 : 12;
-        List<Soldier> Enlist(IEnumerable<Pet> who) => [.. who.Select(p => new Soldier(p.Animal, p.Animal))];
+        // Only who was called: another may live here by now.
+        List<Soldier> Enlist(IEnumerable<Pet> who) => [.. who.Where(Has).Select(p => new Soldier(p.Animal, p.Animal))];
         left = Lead(new Army(Side.Left, Enlist(ours.Pets.Reverse()), Full(Side.Left)), edge.Left);
         right = Lead(new Army(Side.Right, straw ? [.. Enumerable.Range(0, massive ? 3 : 2).Select(_ => Dummy())] : Enlist(theirs.Pets), Full(Side.Right)), edge.Right);
         foreach (var s in right.All.Where(s => s.Animal is null)) s.Body.X = s.Place;
@@ -437,7 +438,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
         Actor? flag = null;
         if (losers.General.Animal is { } loser) loser.Hold(Draw.WhiteFlag);
         else flag = Enter(new Actor(40, 28, 12, Draw.WhiteFlag) { Floating = true, Face = -1 }, losers.General.Body.X, 12, losers.General.Ground);
-        if (massive) foreach (var s in losers.All) s.Animal?.Hold(Draw.WhiteFlag);
+        if (massive) foreach (var s in losers.All.Skip(1)) s.Animal?.Hold(Draw.WhiteFlag); // the general has one
         Say(losers.General.Body, Pick("خلاص خلاص", "استسلمنا"), Green);
         yield return Wait(0.8);
 
