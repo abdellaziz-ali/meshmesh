@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     IslandView island = null!;
     SettingsWindow? settings;
     DateTime lastTick = DateTime.Now;
+    /// <summary>The animals of the main island only show their weapons.</summary>
+    public bool Arms;
     /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
     string? owed;
 
@@ -179,6 +181,12 @@ public partial class MainWindow : Window
             trade.IsEnabled = trade.Items.Count > 0;
             play.Items.Clear();
             foreach (var (name, act) in world?.SceneMenu(id) ?? []) play.Items.Add(Item(name, act));
+            // After the scenes, so that the numbers of --play stay the same.
+            if (play.Items.Count > 0)
+            {
+                play.Items.Add(Item("حرب سريعة", () => War(false, id)));
+                play.Items.Add(Item("الحرب الكبيرة", () => War(true, id)));
+            }
             play.IsEnabled = play.Items.Count > 0;
         };
         menu.Items.Add(new Separator());
@@ -224,7 +232,7 @@ public partial class MainWindow : Window
     {
         if (settings is null)
         {
-            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate, updater, Install);
+            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate, updater, Install, massive => War(massive));
             settings.Closed += (_, _) => settings = null;
             settings.Show();
         }
@@ -257,6 +265,12 @@ public partial class MainWindow : Window
         world?.Muster(new Call(Alarm.Short), new Edge { Left = Plan(1), Right = Plan(2) });
     }
 
+    /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>
+    public void War(bool massive, int? island = null)
+    {
+        // The next task fills this.
+    }
+
     // ---- The world ----
 
     /// <summary>The middle of the island's top edge.</summary>
@@ -270,6 +284,7 @@ public partial class MainWindow : Window
         KeepHeadroom();
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
         hub.OnScreen = [.. world.Islands];
+        if (Arms) world.ShowArms();
         Tick();
     }
 

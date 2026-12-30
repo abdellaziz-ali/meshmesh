@@ -51,6 +51,16 @@ It hides when there is nothing to measure or while the island asks something. Tu
 - Across the screens: hopping over platforms, web swinging, visits, gifts, tennis, and a snowball war in teams.
 - Click an animal to play.
 
+## Wars
+
+The animals have weapons and go to war: a yarn slingshot, a bone boomerang, a cheese cannon, a carrot missile, a wooden sword, an elephant's water cannon and more, each animal its own. No blood and no sound: a hit gives stars and a funny word, and everyone makes up at the end.
+
+- Four wars a day, spread over your working hours: three short ones and a massive one. A general picks a plan (ambush, siege or surprise attack) and the battle follows it.
+- Every island with animals joins the massive war. They prepare for it all day: a council, training, a spy, supplies and an oath, and what happens there changes the battle. A lone animal fights straw dummies.
+- Finishing your shift before the massive war starts it then.
+- A war waits while you are away, during quiet hours, a full-screen program or presentation, or while an island shows a reminder or question. One that is running ends in a truce. Missed short wars do not pile up.
+- Turn them off, choose 1 to 12 a day and how many are massive, or try one, under الحرب. You can also start one from an island's menu (شغّل مشهد). There are no wars while the animals are hidden or Windows animations are off.
+
 ## Weather
 
 Sun, rain, snow, wind, thunder or night around an island, a surprise that changes, or one that follows the time of day. The animals react: umbrellas, scarves, a snowman, a kite, a nightcap. Clicks go through it.
@@ -117,7 +127,7 @@ Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--gallery <address>` uses another gallery.
+Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--war short` or `--war massive` starts a war at once, `--war Council`, `Training`, `Spying`, `Supplies` or `Oath` plays that preparation, `--gallery <address>` uses another gallery.
 
 ## The gallery service
 
