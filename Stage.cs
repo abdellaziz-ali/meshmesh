@@ -483,7 +483,7 @@ public partial class World
         foreach (var a in actors) { a.Moving = false; a.Fall(Dt); }
 
         foreach (var p in pets) if (!Busy(p)) p.Step(plans.Any(plan => plan.Cast.Contains(p)));
-        foreach (var act in acts.ToList()) if (!act.Advance()) End(act);
+        foreach (var act in acts.ToList()) if (!act.Advance()) End(act, played: act is not War { Truced: true });
         foreach (var plan in plans.ToList()) if (plan.Cast.All(p => p.Waiting && !Busy(p))) Begin(plan);
         if (!away) Schedule();
 
@@ -579,7 +579,7 @@ public partial class World
         foreach (var act in acts.Where(a => who.Any(a.Has)).ToList()) End(act);
     }
 
-    void End(Act act)
+    void End(Act act, bool played = false)
     {
         acts.Remove(act);
         if (act.Trip) nextTrip = Clock + 35 + Random.Shared.NextDouble() * 40;
@@ -588,6 +588,7 @@ public partial class World
         // Then hear what happened meanwhile.
         foreach (var p in act.Cast) { p.Settle(); Tell(p); }
         RestOrWake();
+        if (OfWar(act)) Ended?.Invoke(act, played);
     }
 
     // ---- Places. "Row" x runs across all screens as if they stood side by side. ----

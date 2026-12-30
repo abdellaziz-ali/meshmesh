@@ -17,6 +17,7 @@ public partial class App : Application
         // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once),
         // --gallery <address> (another gallery, used for testing),
         // --arms (the animals of the main island stand still with their weapons, only to look at them),
+        // --war <short> (go to war at once; short:Ambush-Siege gives the two armies their plans),
         // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
@@ -37,6 +38,8 @@ public partial class App : Application
         int war = Array.IndexOf(e.Args, "--war");
         if (war >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(war + 1), true, out Moment moment))
             window.Dispatcher.BeginInvoke(() => window.Rehearse(moment), System.Windows.Threading.DispatcherPriority.Background);
+        else if (war >= 0 && e.Args.ElementAtOrDefault(war + 1) is { } order)
+            window.Dispatcher.BeginInvoke(() => window.StartWar(order), System.Windows.Threading.DispatcherPriority.Background);
         int party = Array.IndexOf(e.Args, "--party");
         if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))
             window.Dispatcher.BeginInvoke(() => window.Celebrate(blast, "تجربة!", false), System.Windows.Threading.DispatcherPriority.Background);

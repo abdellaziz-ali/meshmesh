@@ -33,6 +33,19 @@ public abstract class Act(World world, Pet[] cast) : Director(world)
         yield return then;
     }
 
+    /// <summary>What must be read is a sign: small letters may be dropped when many things fly.</summary>
+    protected IEnumerator Talk(Actor who, string text, double seconds = 1.7)
+    {
+        var sign = Enter(new Sign(text), at: who.At);
+        for (double t = 0; t < seconds; t += dt)
+        {
+            (sign.At, sign.X) = (who.At, who.X);
+            sign.Y = Math.Min(who.Y + who.Tall + 10, who.At.Headroom - sign.H - 1);
+            yield return null;
+        }
+        Exit(sign);
+    }
+
     // ---- Several on one platform ----
 
     /// <summary>Stand in a row, evenly, in the order they are in now.</summary>

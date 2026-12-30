@@ -89,8 +89,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
 
     Actor Dummy(double x, Spot at)
     {
-        var hay = Enter(new Actor(38, 50, 9, Draw.HayMan), x, -50, at);
-        hay.Face = -1;
+        var hay = Enter(new HayMan(), x, -50, at);
         Also(Rise(hay));
         return hay;
     }
@@ -149,19 +148,6 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     }
 
     static double LengthOf(Camp camp, double first, double step) => first + step * Math.Max(0, camp.Others.Length - 1);
-
-    /// <summary>What must be read is a sign: small letters may be dropped when many things fly.</summary>
-    IEnumerator Talk(Actor who, string text, double seconds = 1.7)
-    {
-        var sign = Enter(new Sign(text), at: who.At);
-        for (double t = 0; t < seconds; t += dt)
-        {
-            (sign.At, sign.X) = (who.At, who.X);
-            sign.Y = Math.Min(who.Y + who.Tall + 10, who.At.Headroom - sign.H - 1);
-            yield return null;
-        }
-        Exit(sign);
-    }
 
     void Helmets()
     {
@@ -256,14 +242,15 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         }
     }
 
-    static void Paper(Canvas c)
+    /// <summary>58 by 38, for the plan of a battle.</summary>
+    internal static void Paper(Canvas c)
     {
         c.Box(1, 2, 56, 35, "#FFF4DC", 2).Stroke = Draw.Paint("#A8906A");
         c.Line("M 1,2 L 57,2 M 1,37 L 57,37", "#D9BE8A", 3);
     }
 
     /// <summary>The arrows of a plan, with its name. Without a plan, a place marked with a cross.</summary>
-    static Canvas PlanOf(Tactic? plan)
+    internal static Canvas PlanOf(Tactic? plan)
     {
         var c = new Canvas();
         const string red = "#E24B4A";

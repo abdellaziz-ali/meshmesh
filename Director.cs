@@ -38,7 +38,7 @@ public abstract class Director(World world)
         props.Clear();
     }
 
-    public bool Advance()
+    public virtual bool Advance()
     {
         bool running = Advance(script);
         side.RemoveAll(s => !Advance(s));

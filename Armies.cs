@@ -10,9 +10,10 @@ public partial class World
     /// Who stands on the left and on the right. The row of islands is cut where the numbers are closest and each island stays whole.
     /// One island is cut into its two halves. A lone animal is on the left. Both are empty when nobody lives here.
     /// </summary>
-    public (Force Left, Force Right) Armies()
+    /// <param name="among">Only these islands. All of them when it is left out.</param>
+    public (Force Left, Force Right) Armies(IEnumerable<Spot>? among = null)
     {
-        Spot[] row = [.. Spots.Where(s => Living(s).Length > 0)];
+        Spot[] row = [.. Spots.Where(s => Living(s).Length > 0 && among?.Contains(s) != false)];
         if (row.Length > 1)
         {
             int cut = Campaign.CutAt([.. row.Select(s => Living(s).Length)]);
@@ -29,7 +30,7 @@ public partial class World
     {
         var (left, right) = Armies();
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        return cast.Length == 0 ? null : new Plan("", cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge));
+        return cast.Length == 0 ? null : new Plan(Alarmed, cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge));
     }
 
     /// <summary>Show a preparation at once.</summary>
@@ -51,6 +52,12 @@ public partial class World
         foreach (var heap in heaps) Add(heap);
         Place();
     }
+}
+
+/// <summary>A dummy of hay. It looks to the left, where the lone animal is.</summary>
+public class HayMan : Actor
+{
+    public HayMan() : base(38, 50, 9, Draw.HayMan) => Face = -1;
 }
 
 /// <summary>A few sandbags on a clod of grass, just outside an island, where they cover no home.</summary>
