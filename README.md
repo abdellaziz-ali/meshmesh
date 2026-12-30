@@ -127,7 +127,7 @@ Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--war short` or `--war massive` starts a war at once, `--war Council`, `Training`, `Spying`, `Supplies` or `Oath` plays that preparation, `--gallery <address>` uses another gallery.
+Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--war short` or `--war massive` starts a war at once, `--war Council`, `Training`, `Spying`, `Supplies` or `Oath` plays that preparation, `--arms` lets the animals of the main island stand still with their weapons, `--gallery <address>` uses another gallery.
 
 ## The gallery service
 

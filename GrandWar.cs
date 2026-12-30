@@ -169,7 +169,7 @@ public partial class War
         double start = clock, least = start + 20;
         lateFrom = start + 30;
         plotting = 2;
-        yield return Both(Shout(one, "الخطة: " + plans[one.Tactic]), Shout(two, "الخطة: " + plans[two.Tactic]));
+        yield return Both(Shout(one, "الخطة: " + PlanNames[one.Tactic]), Shout(two, "الخطة: " + PlanNames[two.Tactic]));
         yield return Both(Follow(one, two), Follow(two, one));
         foreach (var army in new[] { one, two }) Also(Wave(army));
         yield return Both(Both(Rest(one, two), Rest(one, two)), Both(Rest(two, one), Rest(two, one)));
@@ -273,7 +273,7 @@ public partial class War
         hero.Dress(clothes[hero]);
         foreach (var flag in banners.Values.SelectMany(b => b)) Also(Sink(flag));
         foreach (var s in losers.All.Where(s => s.Animal is null)) Also(Sink(s.Body));
-        yield return Wait(1.6);
+        yield return Wait(2); // the flags are tall
         yield return Back(Cast);
 
         IEnumerator Dine(Animal x)

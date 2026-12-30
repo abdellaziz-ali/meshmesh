@@ -377,6 +377,7 @@ public partial class World
         if (i < 0 || j < 0) return; // the choices changed meanwhile, and the world is about to be made again
         (one[i], two[j]) = (b.Choice, a.Choice);
         Pet.Exchange(a, b);
+        CallOff(); // a war that is planned counts on them where they were
         a.House.Raise = b.House.Raise = 0;
         foreach (var spot in new[] { a.Home, b.Home })
         {
@@ -567,7 +568,11 @@ public partial class World
     {
         plans.RemoveAll(p => p.Cast.Any(plan.Cast.Contains));
         Interrupt(plan.Cast);
-        foreach (var p in plan.Cast) p.ClearStage();
+        foreach (var p in plan.Cast)
+        {
+            if (p.Animal.Free) p.Settle(goHome: true); // it was in the air on its own
+            p.ClearStage();
+        }
         var act = plan.Make();
         acts.Add(act);
         act.Start();

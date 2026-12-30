@@ -24,16 +24,16 @@ public partial class World
     static bool OfWar(Act act) => act is War or Drill;
 
     /// <summary>
-    /// Plans a war, or a preparation for the massive one. It begins as soon as those who fight are done with what they do now, and other plans of theirs are dropped.
-    /// Nothing happens while another war is fought.
+    /// Plans a war, or a preparation for the massive one. Other plans of those who take part are dropped. Nothing happens while a war is fought.
     /// </summary>
     /// <param name="island">A short war is fought here, if there is a choice.</param>
-    public void Muster(Call call, Edge edge, int? island = null)
+    /// <param name="atOnce">Whatever they do now is cut off, also a preparation. Otherwise it begins as soon as all of them are done with it.</param>
+    public void Muster(Call call, Edge edge, int? island = null, bool atOnce = false)
     {
         if (!CanFight || Fighting is not null) return;
         if (call.Kind == Alarm.Prepare)
         {
-            if (call.Moment is { } moment && Practice(moment, edge) is { } practice) Announce(practice);
+            if (call.Moment is { } moment && Practice(moment, edge) is { } practice) Send(practice);
             return;
         }
         bool massive = call.Kind == Alarm.Massive;
@@ -41,12 +41,18 @@ public partial class World
         if (!massive && row.Count > 1) row = Front(row, island);
         var (left, right) = Armies(row);
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        Announce(new Plan(Alarmed, cast, row.Count > 1, () =>
+        Send(new Plan(Alarmed, cast, row.Count > 1, () =>
         {
             var war = new War(this, cast, massive, edge);
             war.BattleBegan += () => BattleBegan?.Invoke(war);
             return war;
         }));
+
+        void Send(Plan alarm)
+        {
+            CallOff();
+            if (atOnce) Begin(alarm); else Announce(alarm);
+        }
     }
 
     /// <summary>Drops a war or a preparation that has not begun.</summary>
@@ -54,7 +60,7 @@ public partial class World
 
     void Announce(Plan alarm)
     {
-        plans.RemoveAll(p => p.Name == Alarmed || p.Cast.Any(alarm.Cast.Contains));
+        plans.RemoveAll(p => p.Cast.Any(alarm.Cast.Contains));
         plans.Add(alarm);
     }
 

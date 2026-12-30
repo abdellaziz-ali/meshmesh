@@ -279,16 +279,17 @@ public partial class MainWindow : Window
 
     // ---- Wars ----
 
-    /// <summary>The scene that the campaign asked for, planned or running. Null: what is planned or running was asked for by hand and is not remembered.</summary>
+    /// <summary>The scene that the campaign asked for, planned or running. Null: what is planned or running was asked for by hand, and only the time of its battle is remembered.</summary>
     Call? order;
     bool piled;
 
     /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>
     public void War(bool massive, int? island = null)
     {
-        if (world is not { CanFight: true, Mustering: false } || Unwelcome) return; // it would stop at once
+        if (world is not { CanFight: true, Fighting: null } || Unwelcome) return; // it would stop at once
+        // It may cut off a scheduled preparation, which is then asked for again. So the order is forgotten after that.
+        world.Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island, atOnce: true);
         order = null;
-        world.Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island);
     }
 
     /// <summary>An island needs the user, or a full-screen program runs.</summary>
@@ -331,17 +332,18 @@ public partial class MainWindow : Window
 
     void BattleBegan(War war)
     {
-        if (order is null) return;
-        hub.Campaign.Fought(war.Massive, DateTime.Now);
+        if (order is null) hub.Campaign.Over(DateTime.Now); // only the rest until the next war counts
+        else hub.Campaign.Fought(war.Massive, DateTime.Now);
         Remember();
     }
 
     void SceneEnded(Act act, bool played)
     {
-        if (order is null) return;
+        bool ordered = order is not null;
         order = null;
-        if (act is Drill drill && played) hub.Campaign.Prepared(drill.Moment, drill.Edge);
-        else if (act is War { Begun: true }) hub.Campaign.Over(DateTime.Now);
+        if (act is War { Begun: true }) hub.Campaign.Over(DateTime.Now);
+        else if (!ordered) return;
+        else if (act is Drill drill && played) hub.Campaign.Prepared(drill.Moment, drill.Edge);
         else hub.Campaign.Cut(DateTime.Now);
         Remember();
     }

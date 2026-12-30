@@ -15,6 +15,7 @@ public partial class SettingsWindow
         {
             var now = DateTime.Now;
             next.Text = !hub.Config.ShowPets ? "الحيوانات مستخبية، فا مفيش حروب. ظهّرها من صفحة «عام»."
+                : hub.Config.For(Screens.All().Count).All(w => !w.Shown || w.Pets.Count == 0) ? "مفيش حيوانات على الويدجتس، فا مفيش حروب."
                 : !SystemParameters.ClientAreaAnimation ? "الحركة مقفولة في ويندوز، فا مفيش حروب."
                 : !W().On ? "الحيوانات في هدنة مفتوحة."
                 : hub.Campaign.Next(now) is { } at ? $"الحرب الجاية تقريباً الساعة {Clock(at.TimeOfDay)}."

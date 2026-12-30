@@ -21,6 +21,7 @@ public partial class War
         from.Body.Walks++; // it stops strolling
         from.Body.Face = own.Way;
         while (Crowded(from)) yield return null;
+        if (clock < from.DazedUntil) { from.Busy = false; yield break; } // it was hit while it waited
         if (own.Scared) yield return Recover(from, own);
         else if (own.Peels.Any(p => p.At == from.Body.At)) yield return Slip(from, own);
         else
@@ -36,11 +37,12 @@ public partial class War
         if (!Over && from.Animal is not null && !from.Body.Free && clock >= from.DazedUntil && Math.Abs(from.Body.X - from.Place) > 4) Also(Stroll(from, own));
     }
 
-    /// <summary>The weapon comes back when the head is clear.</summary>
+    /// <summary>The weapon comes back when the head is clear. After a roar it comes back with everybody's.</summary>
     IEnumerator Sober(Soldier s)
     {
         while (clock < s.DazedUntil) yield return null;
-        Rearm(s);
+        if (!(left!.All.Contains(s) ? left : right!).Scared) Rearm(s);
+        else if (armed) s.Animal?.Hold(null); // the yarn is gone all the same
     }
 
     IEnumerator Stroll(Soldier s, Army own)
@@ -93,6 +95,9 @@ public partial class War
     /// <summary>A lion that is not busy knocks back what misses it.</summary>
     bool Parries(Mark at) => at.Who is { Animal.Species: Species.Lion, Busy: false, Away: false } lion && clock >= lion.DazedUntil;
 
+    /// <summary>Still there when the shot arrives.</summary>
+    static bool There(Mark at) => at.Who is not { Away: true } && !at.Body.Free;
+
     // ---- Shots ----
 
     Flight Arc(Soldier from, Mark at, double speed, double height, double spin, double least = 0.6, double most = 1.3)
@@ -144,7 +149,7 @@ public partial class War
         if (!good && !back) Also(Dodge(at, shot, miss));
         yield return fly(shot, world.Row(at.Body) + (good || back ? 0 : way * R(36, 56)), good || back ? 14 : 4);
         miss.Landed = true;
-        if (back) { yield return KnockBack(shot, from, own, at, arm); yield break; }
+        if (back && There(at)) { yield return KnockBack(shot, from, own, at, arm); yield break; }
         Splash(shot, arm);
         if (good) Land(enemy, at, hearts, hit); else yield return Laugh(at);
     }
@@ -161,7 +166,7 @@ public partial class War
         if (Over) return;
         if (massive) Also(Bang(at.Body));
         if (at.Who is null) { Batter(enemy, at.Body); return; }
-        if (at.Body.Free || at.Who.Away) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
+        if (!There(at)) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
         Hurt(enemy, hearts);
         Also(Ouch(at.Who));
         if (then is not null) Also(then(at.Who));
@@ -245,6 +250,7 @@ public partial class War
             double beside = there && (good || back || eats) ? 0 : shot.Face * (i - (count - 1) / 2.0 + (good || back || eats ? 0 : 2.4)) * 19;
             yield return fly(shot, world.Row(at.Body) + beside, there && (good || back || eats) ? 14 : 3);
             miss.Landed = true;
+            if (there && back && !There(at)) back = false;
             if (there && back) yield return KnockBack(shot, from, own, at, arm);
             else
             {
@@ -260,10 +266,10 @@ public partial class War
     /// <summary>It would rather eat than fight.</summary>
     IEnumerator Snack(Soldier s)
     {
-        if (Over || s.Body.Free) yield break;
+        if (Over || s.Body.Free || s.Away) yield break;
         Skip(s, 2);
         var fish = Enter(new Actor(16, 9, 17, Draw.Fish) { Floating = true }, s.Body.X + s.Body.Face * 24, 8, s.Body.At);
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 3 && !s.Away && !s.Body.Free; i++)
         {
             Say(s.Body, "نم", Amber);
             yield return Wait(0.5);
@@ -322,7 +328,7 @@ public partial class War
         if (!good && !back) Also(Dodge(at, shot, miss));
         yield return Fly(shot, world.Row(at.Body) + (good || back ? 0 : way * 44), good || back ? 16 : 34, seconds, 26, way * 720);
         miss.Landed = true;
-        if (back) { yield return KnockBack(shot, from, own, at, arm); yield break; }
+        if (back && There(at)) { yield return KnockBack(shot, from, own, at, arm); yield break; }
         if (good) Land(enemy, at);
         else
         {
@@ -502,11 +508,13 @@ public partial class War
         }
         from.Body.Angle = 0;
         if (good) Land(enemy, at); else yield return Laugh(at);
-        while (good && wet is > 0 and < 15 && !Over) { Push(); yield return null; }
+        while (wet > 0 && Washes() && !Over) { Push(); yield return null; }
+
+        bool Washes() => good && arrived && wet < 15 && at.Who?.Animal is not null && There(at);
 
         void Push()
         {
-            if (!good || !arrived || wet >= 15 || at.Who is not { Animal: not null, Away: false } || at.Body.Free) return;
+            if (!Washes()) return;
             double step = Math.Min(15 - wet, 22 * dt);
             wet += step;
             at.Body.X = Math.Clamp(at.Body.X + way * step, -at.Body.At.Reach, at.Body.At.Reach);
