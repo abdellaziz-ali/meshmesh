@@ -235,6 +235,44 @@ Check("a hidden island needs nothing", "", Chapters(new WidgetConfig { Tool = To
 Check("hidden from shared screens unless turned off", (true, false), (Config.Import("""{ "Profiles": [] }""")!.HideFromCapture, Config.Import("""{ "Profiles": [], "HideFromCapture": false }""")!.HideFromCapture));
 var zc = Config.Import("""{ "Profiles": [{ "Widgets": [{ "Azkar": { "Group": -3, "Minutes": 0 } }, { "Azkar": null }] }] }""")!.Profile.Widgets;
 Check("odd azkar choices are repaired", (0, 1, 0, 10), (zc[0].Azkar.Group, zc[0].Azkar.Minutes, zc[1].Azkar.Group, zc[1].Azkar.Minutes));
+
+Config Mine()
+{
+    var c = new Config { City = "Doha", Profiles = [new Profile { Name = "Private" }], Party = new Party { Hours = 3 } };
+    c.For(4);
+    (c.Profile.Widgets[1].Shown, c.Profile.Widgets[1].Pets[0].Name, c.Profile.Widgets[3].Pets[0].Name) = (false, "Hidden", "Unplugged");
+    c.Profile.Widgets[2].Sky = SkyMode.Real;
+    return c;
+}
+var made = Share.Of(Mine(), 3, " Ali ", "Farm", new Version(1, 4, 0, 0));
+var words = Store.Write(made);
+Check("only the islands that are seen are shared", "1 3", string.Join(" ", made.Islands.Select(x => x.Id)));
+Check("nothing private is shared", "", string.Join(" ", new[] { "Doha", "Private", "Hidden", "Unplugged", "Quiet", "City", "Qid" }.Where(words.Contains)));
+string Keys(System.Text.Json.JsonElement e) => string.Join(" ", e.EnumerateObject().Select(x => x.Name));
+var doc = System.Text.Json.JsonDocument.Parse(words).RootElement;
+// The service refuses other fields. Before adding one here, add it to gallery/src/shape.ts and deploy that first.
+Check("fields of a share", "Name Owner Version Islands Party", Keys(doc));
+Check("fields of an island", "Id Shown Tool Pets Sky Tint Size Opacity Sound Bar FocusMinutes BreakMinutes ZekrEvery Azkar", Keys(doc.GetProperty("Islands")[0]));
+Check("fields of an animal", "Species Name Coat", Keys(doc.GetProperty("Islands")[0].GetProperty("Pets")[0]));
+Check("fields of azkar and celebration", "Group Minutes, Blast Hours Once From Sound", Keys(doc.GetProperty("Islands")[0].GetProperty("Azkar")) + ", " + Keys(doc.GetProperty("Party")));
+var taker = new Config { City = "Cairo" };
+taker.For(1)[0].Pets[0].Name = "Mine";
+Share.Read(words)!.AddTo(taker, party: false);
+Check("a taken share is a new profile", (2, 1, "Farm", 2, "Mine", 1.0), (taker.Profiles.Count, taker.Active, taker.Profile.Name, taker.Profile.Widgets.Count, taker.Profiles[0].Widgets[0].Pets[0].Name, taker.Party.Hours));
+Check("a taken share never sends the city", SkyMode.ByTime, taker.Profile.Widgets[1].Sky);
+Share.Read(words)!.AddTo(taker, party: true);
+Check("the celebration only when asked", 3.0, taker.Party.Hours);
+Check("an animal of a newer version", null, Share.Read(words.Replace("\"Cat\"", "\"Dragon\"")));
+Check("not a share", true, Share.Read("null") is null && Share.Read("<html>") is null && Share.Read("{ \"Islands\": null }") is null);
+var bad = Share.Read("""{ "Name": null, "Islands": [null, { "Pets": null, "Opacity": 9 }], "Party": null }""")!;
+bad.AddTo(taker, party: true);
+Check("an odd share is repaired", ("بروفايل", 1, 1.0), (taker.Profile.Name, taker.Profile.Widgets.Count, taker.Profile.Widgets[0].Opacity));
+Check("half an emoji is dropped", ("a", "a😀"), (Share.Tidy("a😀", 2), Share.Tidy("a😀", 3)));
+Check("unseen characters are dropped", ("ab", ""), (Share.Tidy(" a\u202eb\0 ", 24), Share.Tidy("\u200b", 24)));
+store.SaveShare(new MyShare { Id = "i", Key = "secret-key" });
+Check("the key is kept", "secret-key", store.LoadShare().Key);
+Check("the key is not exported", false, taker.Export().Contains("secret-key"));
+
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
 Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));
 Check("nothing left by the write test", 0, Directory.GetFiles(Path.Combine(place, "AttendanceIsland data")).Length);

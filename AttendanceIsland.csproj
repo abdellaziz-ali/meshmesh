@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>1.3.1</Version>
+    <Version>1.4.0</Version>
     <EnableDefaultItems>true</EnableDefaultItems>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;app/**;portable/**;data/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;app/**;portable/**;data/**;gallery/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

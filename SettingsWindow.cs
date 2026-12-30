@@ -11,7 +11,7 @@ using static AttendanceIsland.Look;
 namespace AttendanceIsland;
 
 /// <summary>Every choice in one place. A change works at once, and can be undone.</summary>
-public class SettingsWindow : Window
+public partial class SettingsWindow : Window
 {
     // Each list is in the order of its enum.
     static readonly string[] AnimalNames = ["قطة", "كلبة", "سنجاب", "فار", "أرنب", "تعلب", "باندا", "زرافة", "أسد", "بطريق", "قرد", "فيل"];
@@ -51,14 +51,14 @@ public class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true; // or an island would cover it
         Resources = styles;
-        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("البروفايلات", Profiles), ("عام", General)];
+        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("البروفايلات", Profiles), .. Gallery.Open ? new (string, Action)[] { ("المشاركة", Sharing) } : [], ("عام", General)];
 
         var side = new StackPanel { Width = 150, Margin = new Thickness(0, 12, 0, 0) };
         for (int i = 0; i < pages.Length; i++)
         {
             int n = i;
             var tab = new RadioButton { Content = pages[i].Name, Style = (Style)styles["Nav"], GroupName = "Page" };
-            tab.Checked += (_, _) => { open = n; draft = editing = null; Fill(top: true); };
+            tab.Checked += (_, _) => { open = n; draft = editing = null; looked = false; Fill(top: true); };
             tabs.Add(tab);
             side.Children.Add(tab);
         }

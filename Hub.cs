@@ -11,6 +11,8 @@ public class Hub
     public Attendance Attendance { get; private set; }
     public readonly Agenda Agenda;
     public readonly Azkar Azkar;
+    /// <summary>What this person shares in the gallery.</summary>
+    public readonly MyShare Mine;
     /// <summary>The islands that are on a screen now.</summary>
     public HashSet<int> OnScreen = [1];
 
@@ -23,6 +25,7 @@ public class Hub
         Attendance = new Attendance(State, Settings);
         Agenda = new Agenda(State.Reminders, () => Config.Quiet);
         Azkar = new Azkar(store);
+        Mine = store.LoadShare();
     }
 
     /// <summary>The choices changed. True when the islands and animals must be made again, false when only their look changed.</summary>
@@ -36,14 +39,15 @@ public class Hub
     /// <summary>Something could not be written to the disk.</summary>
     public event Action<Exception>? SaveFailed;
 
-    void Try(Action save)
+    bool Try(Action save)
     {
-        try { save(); }
-        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { SaveFailed?.Invoke(e); }
+        try { save(); return true; }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { SaveFailed?.Invoke(e); return false; }
     }
 
     public void Save() => Try(() => store.SaveState(State));
     public void SaveChoices() => Try(() => { store.SaveConfig(Config); store.SaveSettings(Settings); store.SaveState(State); });
+    public bool SaveMine() => Try(() => store.SaveShare(Mine));
     public void Backup() => Try(() => store.Backup(Config));
 
     public void Use(Settings settings)

@@ -73,6 +73,16 @@ Only you see the widget. Meetings, screen recordings and screenshots leave out i
 
 A profile keeps the islands, their jobs, looks and animals. Switching never touches the log or the reminders. Exported settings leave out your name, QID, city, log and reminders.
 
+## Sharing
+
+Under المشاركة you can publish your islands for anyone who has the widget, and use theirs. It is off until you turn it on, type a name for yourself and a name for the share, and press انشر.
+
+A share holds those two names, the islands on your screens now with their jobs, looks, weather and animals (and the animals' names), and the celebration choices. Everyone can see it, and nobody checks the names. It never holds your QID, city, log, reminders or the name for Excel. It stays as you published it until you update it. When you stop sharing it is deleted from the gallery, but people who already took it keep their copy.
+
+A share you take becomes a new profile, so yours stay as they are. The celebration changes only if you ask for it.
+
+The widget contacts the gallery only when you open that page or press something in it. The gallery runs on Neon, which receives your network address as any website does. The key that lets you change your share is in `share.json`; without that file you cannot change it any more.
+
 ## Lands and homes
 
 Each island is a floating piece of ground. Every animal has its own part of it, with its own earth, edge and home: a cave for the lion, an igloo for the penguin, a tent for the fox, a piece of cheese for the mouse, and so on. Animals go home to sleep or to get out of the rain. Click a home to send its owner in, or to call it out.
@@ -83,7 +93,7 @@ Two animals can trade places, on one island or between two screens, and their ho
 
 Once a day the widget asks GitHub for the latest release of this repository. A newer `AttendanceIsland.exe` is downloaded, compared with the SHA-256 that GitHub gives for it, and installed when nobody has touched the computer for three minutes. If the new version does not start, the old one comes back. The log and choices stay where they are.
 
-Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates, the real weather and azkar off, the widget never goes online. Version 1.0.0 cannot update itself.
+Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates, the real weather and azkar off, and the sharing page not opened, the widget never goes online. Version 1.0.0 cannot update itself.
 
 Before going back to a version older than 1.3.0 by hand, export your settings or copy `config.json`: older versions cannot read the choices of an azkar island and start with new ones. The log and reminders stay.
 
@@ -97,10 +107,18 @@ Its data goes in `AttendanceIsland data` beside it, or in `%LOCALAPPDATA%\Attend
 
 ## Build
 
-Data of a build in `app/` stays in `data/` (not committed): `state.json` is the log and reminders, `config.json` the choices and profiles, `settings.json` the name and QID for export, work days and reminder hours. Version 1.1 moves the choices of 1.0 to `config.json` by itself and keeps the old file as `state.before-1.1.json`.
+Data of a build in `app/` stays in `data/` (not committed): `state.json` is the log and reminders, `config.json` the choices and profiles, `share.json` the key of your share, `settings.json` the name and QID for export, work days and reminder hours. Version 1.1 moves the choices of 1.0 to `config.json` by itself and keeps the old file as `state.before-1.1.json`.
 
 Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once.
+Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--gallery <address>` uses another gallery.
+
+## The gallery service
+
+`gallery/` is the service behind المشاركة: a Neon Function and Postgres.
+
+Test: `npm test`. Try it on this PC, with a database in memory: `npm run local`, then start the widget with `--gallery http://localhost:8787`.
+
+To look after it: run `npx neon env pull --branch main --file .env.live` in `gallery/`, then `node --env-file=.env.live admin.ts` with `setup` (make the tables), `list` (reported shares), `restore <id>`, `delete <id>` or `delete-day <yyyy-mm-dd>`. To publish a change to the service: `npx neon deploy --branch main --env .env.live --no-env-pull`. Three reports hide a share until you restore or delete it.

@@ -310,6 +310,10 @@ public class Store(string folder)
     public Dictionary<int, ZekrGroup> LoadAzkar() => Load<Dictionary<int, ZekrGroup>>(AzkarPath);
     public void SaveAzkar(Dictionary<int, ZekrGroup> groups) => Save(AzkarPath, groups);
 
+    string SharePath => Path.Combine(folder, "share.json");
+    public MyShare LoadShare() => Load<MyShare>(SharePath);
+    public void SaveShare(MyShare share) => Save(SharePath, share);
+
     /// <summary>The choices. The first time, they are taken from the file of version 1.0, which is copied aside before.</summary>
     public Config LoadConfig(State state)
     {

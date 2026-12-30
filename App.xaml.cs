@@ -14,7 +14,8 @@ public partial class App : Application
     {
         // Options: --autostart (enable start with Windows), --data <folder> (separate data, used for testing),
         // --update (install a newer version at once, without waiting for a quiet moment),
-        // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once)
+        // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once),
+        // --gallery <address> (another gallery, used for testing)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
         string data = custom ? Path.GetFullPath(e.Args[i + 1]) : Store.Folder(AppContext.BaseDirectory,
@@ -23,6 +24,8 @@ public partial class App : Application
 
         instance = new Mutex(true, "AttendanceIsland" + (custom ? data.Replace('\\', '/') : ""), out bool first);
         if (!first) { Shutdown(); return; }
+        int gallery = Array.IndexOf(e.Args, "--gallery");
+        if (gallery >= 0 && gallery + 1 < e.Args.Length) Gallery.Use(e.Args[gallery + 1]);
         var window = new MainWindow(new Store(data));
         window.Show();
         if (e.Args.Contains("--update")) window.UpdateNow();
