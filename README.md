@@ -4,6 +4,14 @@ A small always-on-top Windows widget, styled like the iPhone Dynamic Island, wit
 
 Every screen has its own island. Each one has its own job, reminders, animals, weather, colour and size, and can be dragged or hidden.
 
+![Two rows of floating islands: rabbit, fox, panda and giraffe, then lion, penguin, monkey and elephant, each beside its own home](docs/islands.png)
+
+## Download
+
+Get `AttendanceIsland.exe` from the [latest release](https://github.com/abdellaziz-ali/meshmesh/releases/latest) and double-click it. It is one file: no installer, no .NET, no administrator rights. It needs 64-bit Windows 10 or 11, and it is not signed, so Windows may warn the first time.
+
+Then right-click an island: بتعرض إيه chooses what it shows, and الإعدادات has everything else.
+
 ## What an island does (right-click > بتعرض إيه, or الإعدادات)
 
 - **Attendance**: press start and finish. It reminds you if you forgot either one, keeps a log and exports it to Excel. Several attendance islands show the same shift.
@@ -29,6 +37,8 @@ A thin bar on every island follows its own job:
 It hides when there is nothing to measure or while the island asks something. Turn it off for one island under الشكل والصوت.
 
 ## Animals
+
+![The twelve animals in 3D](docs/animals.png)
 
 - Cat, dog, squirrel, mouse, rabbit, fox, panda, giraffe, lion, penguin, monkey and elephant. Up to four on each island, with names. They are shown in 3D, with their hats, clothes and tools, or in 2D if you turn that off under عام.
 - Each has a favourite toy: yarn, a buried bone, a hidden acorn, a wheel of cheese, a giant carrot, a butterfly, a bamboo pole, tree leaves, a drum, a fish and a belly slide, a banana, a bucket of water.
@@ -71,11 +81,13 @@ Once a day the widget asks GitHub for the latest release of this repository. A n
 
 Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates, the real weather and azkar off, the widget never goes online. Version 1.0.0 cannot update itself.
 
+Before going back to a version older than 1.3.0 by hand, export your settings or copy `config.json`: older versions cannot read the choices of an azkar island and start with new ones. The log and reminders stay.
+
 To publish a version: raise `Version` in `AttendanceIsland.csproj`, make the portable build, and attach it as `AttendanceIsland.exe` to a release tagged `v` and that number.
 
 ## Run it without installing
 
-`AttendanceIsland.exe` from the portable build is one file with everything inside. Copy it anywhere, even a USB stick, and double-click: no .NET, no installer, no administrator rights. It needs 64-bit Windows 10 or 11. The file is not signed, so Windows may warn the first time if it was downloaded.
+`AttendanceIsland.exe` from the portable build is one file with everything inside. Copy it anywhere, even a USB stick, and double-click.
 
 Its data goes in `AttendanceIsland data` beside it, or in `%LOCALAPPDATA%\AttendanceIsland` if that place cannot be written to. It starts with Windows only if you choose that in the settings.
 
