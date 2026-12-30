@@ -1,6 +1,6 @@
 # Animal wars: design
 
-Status: waiting for approval.
+Status: approved on 30 December 2026.
 
 ## What and why
 
