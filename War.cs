@@ -168,7 +168,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             foreach (var camp in army.All.GroupBy(s => s.Ground))
             {
                 // The first one stands close to the enemy, the others behind it. On a shared island each army has its half.
-                double reach = camp.Key.Reach, front = Front(camp.Key, camp.Count()), step = Math.Min(64, (front + reach) / Math.Max(1, camp.Count() - 1));
+                double reach = camp.Key.Reach, front = Front(camp.Key, camp.Count()), step = Math.Min(76, (front + reach) / Math.Max(1, camp.Count() - 1));
                 int i = 0;
                 foreach (var s in camp) s.Place = army.Way * (front - step * i++);
             }
@@ -178,7 +178,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
         Soldier Dummy() => new(Enter(new Actor(38, 50, 10, Draw.HayMan) { Floating = true, Face = -1 }, 0, -60), null);
     }
 
-    double Front(Spot at, int count) => !Shared ? at.Reach - 34 : -at.Reach * (count > 1 ? 0.4 : 0.7);
+    double Front(Spot at, int count) => !Shared ? at.Reach - 48 : -at.Reach * (count > 1 ? 0.4 : 0.7);
 
     static readonly Dictionary<Tactic, string> plans = new() { [Tactic.Ambush] = "كمين", [Tactic.Siege] = "حصار", [Tactic.Raid] = "هجوم مفاجئ" };
 
@@ -353,7 +353,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     {
         while (true)
         {
-            (sign.At, sign.X, sign.Y) = (over.Ground, x, Math.Min(over.Body.Tall + 15, over.Ground.Headroom - sign.H - 1));
+            (sign.At, sign.X, sign.Y) = (over.Ground, x, Math.Min(over.Body.Tall + 25, over.Ground.Headroom - sign.H - 1));
             yield return null;
         }
     }
