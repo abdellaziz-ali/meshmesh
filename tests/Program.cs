@@ -252,7 +252,7 @@ string Keys(System.Text.Json.JsonElement e) => string.Join(" ", e.EnumerateObjec
 var doc = System.Text.Json.JsonDocument.Parse(words).RootElement;
 // The service refuses other fields. Before adding one here, add it to gallery/src/shape.ts and deploy that first.
 Check("fields of a share", "Name Owner Version Islands Party", Keys(doc));
-Check("fields of an island", "Id Shown Tool Pets Sky Tint Size Opacity Sound Bar FocusMinutes BreakMinutes ZekrEvery Azkar", Keys(doc.GetProperty("Islands")[0]));
+Check("fields of an island", "Id Shown Tool Pets Sky Tint Size Scale Opacity Sound Bar FocusMinutes BreakMinutes ZekrEvery Azkar", Keys(doc.GetProperty("Islands")[0]));
 Check("fields of an animal", "Species Name Coat", Keys(doc.GetProperty("Islands")[0].GetProperty("Pets")[0]));
 Check("fields of azkar and celebration", "Group Minutes, Blast Hours Once From Sound", Keys(doc.GetProperty("Islands")[0].GetProperty("Azkar")) + ", " + Keys(doc.GetProperty("Party")));
 var taker = new Config { City = "Cairo" };
@@ -272,6 +272,10 @@ Check("unseen characters are dropped", ("ab", ""), (Share.Tidy(" a\u202eb\0 ", 2
 store.SaveShare(new MyShare { Id = "i", Key = "secret-key" });
 Check("the key is kept", "secret-key", store.LoadShare().Key);
 Check("the key is not exported", false, taker.Export().Contains("secret-key"));
+
+var sizes = Config.Import("""{ "Profiles": [{ "Widgets": [{ "Size": "Small" }, { "Size": "Large" }, {}, { "Size": "Small", "Scale": 1.5 }, { "Scale": 99 }, { "Scale": 0 }] }] }""")!.Profile.Widgets;
+Check("old sizes are kept, odd ones repaired", "0.85 1.15 1 1.5 1.75 0.7", string.Join(" ", sizes.Select(x => FormattableString.Invariant($"{x.Zoom}"))));
+Check("older versions get the closest size", (IslandSize.Large, IslandSize.Small), (sizes[3].Size, sizes[5].Size));
 
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
 Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));

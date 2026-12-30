@@ -1,10 +1,12 @@
 using System.Media;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace AttendanceIsland;
 
@@ -38,7 +40,7 @@ public partial class IslandView : UserControl
         InitializeComponent();
         NudgeDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(0.8))
         { AutoReverse = true, RepeatBehavior = Motion ? RepeatBehavior.Forever : new RepeatBehavior(1) });
-        PreviewMouseLeftButtonDown += (_, e) => pressedAt = e.GetPosition(this);
+        PreviewMouseLeftButtonDown += (_, e) => pressedAt = Grip.IsMouseOver ? null : e.GetPosition(this);
         PreviewMouseLeftButtonUp += (_, _) => pressedAt = null;
         PreviewMouseMove += (_, e) =>
         {
@@ -49,6 +51,7 @@ public partial class IslandView : UserControl
             Mouse.Capture(null); // cancels the button press, so a drag is never a click
             Dragged?.Invoke();
         };
+        WatchSize();
         zekrTurn = ZekrTurn(DateTime.Now);
         Restyle();
         Show(Resting);
@@ -62,6 +65,8 @@ public partial class IslandView : UserControl
     public WidgetConfig Config => config;
     /// <summary>The user started to drag the island.</summary>
     public event Action? Dragged;
+    /// <summary>The user changes the size with the mouse: to what, and whether there is more to come.</summary>
+    public event Action<double, bool>? Resized;
     /// <summary>The user asked for the settings: of this island, or for a new reminder on it.</summary>
     public event Action<bool>? SettingsWanted;
     /// <summary>How the animals around it should feel.</summary>
@@ -75,14 +80,17 @@ public partial class IslandView : UserControl
     State state => hub.State;
     Attendance attendance => hub.Attendance;
     Countdown? timer => state.Timers.GetValueOrDefault(config.Id);
-    /// <summary>Wide enough for its animals and their homes to stand side by side, whatever the size.</summary>
-    double RestWidth => Math.Max(250, (!hub.Config.ShowPets ? 0 : config.Pets.Count switch { <= 1 => 0, 2 => 310, 3 => 400, _ => 490 }) / scale);
+    /// <summary>Wide enough for its animals and their homes to stand side by side.</summary>
+    double RestWidth => Math.Max(250, !hub.Config.ShowPets ? 0 : config.Pets.Count switch { <= 1 => 0, 2 => 310, 3 => 400, _ => 490 });
 
     /// <summary>Apply the look that was chosen.</summary>
     public void Restyle()
     {
-        scale = config.Size switch { IslandSize.Small => 0.85, IslandSize.Large => 1.15, _ => 1 };
-        LayoutTransform = new ScaleTransform(scale, scale);
+        if (scale != config.Zoom || LayoutTransform is not ScaleTransform)
+        {
+            scale = config.Zoom;
+            LayoutTransform = new ScaleTransform(scale, scale);
+        }
         Opacity = config.Opacity;
         var (strong, soft) = config.Tint switch
         {
@@ -98,7 +106,87 @@ public partial class IslandView : UserControl
     }
 
     /// <summary>Give every animal its own ground, in the order they live here.</summary>
-    public void Lay() => Earth.Show(hub.Config.ShowPets ? config.Pets.Select(p => p.Species) : [], scale);
+    public void Lay() => Earth.Show(hub.Config.ShowPets ? config.Pets.Select(p => p.Species) : []);
+
+    // ---- Size ----
+
+    readonly DispatcherTimer settled = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    bool turning; // the wheel moved, and may move again
+
+    void WatchSize()
+    {
+        MouseEnter += (_, _) => Grip.Opacity = 1;
+        MouseLeave += (_, _) => { if (!Grip.IsMouseCaptured) Grip.Opacity = 0; };
+
+        Vector grabbed = default;
+        double from = 1;
+        bool pulled = false;
+        Grip.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            if (e.ClickCount == 2) { Zoom(1, busy: false); return; }
+            (grabbed, from, pulled) = (Pull(), scale, false);
+            Grip.CaptureMouse();
+        };
+        Grip.MouseMove += (_, _) =>
+        {
+            if (!Grip.IsMouseCaptured) return;
+            // The middle of the top edge stays where it is, and the corner follows the mouse.
+            double to = Math.Round(Math.Clamp(from * (Pull() * grabbed) / grabbed.LengthSquared, WidgetConfig.LeastZoom, WidgetConfig.MostZoom), 2);
+            if (to == scale) return;
+            pulled = true;
+            Zoom(to, busy: true);
+        };
+        Grip.MouseLeftButtonUp += (_, e) => { e.Handled = true; Grip.ReleaseMouseCapture(); };
+        Grip.LostMouseCapture += (_, _) =>
+        {
+            Grip.Opacity = IsMouseOver ? 1 : 0;
+            if (pulled) Zoom(scale, busy: false);
+            pulled = false;
+        };
+
+        PreviewMouseWheel += (_, e) =>
+        {
+            const int control = 0x11;
+            // The island never has the keyboard, so WPF does not know which keys are down.
+            if (GetAsyncKeyState(control) >= 0 || Grip.IsMouseCaptured) return;
+            e.Handled = true;
+            turning = true;
+            Zoom(Math.Clamp(Math.Round(scale + Math.Sign(e.Delta) * 0.05, 2), WidgetConfig.LeastZoom, WidgetConfig.MostZoom), busy: true);
+        };
+        settled.Tick += (_, _) =>
+        {
+            settled.Stop();
+            if (Grip.IsMouseCaptured) return;
+            Percent.Visibility = Visibility.Collapsed;
+            if (!turning) return;
+            turning = false;
+            Resized?.Invoke(scale, false);
+        };
+        Unloaded += (_, _) => { settled.Stop(); if (turning) { turning = false; Resized?.Invoke(scale, false); } };
+    }
+
+    /// <summary>From the middle of the top edge to the mouse. Asked from Windows, as the island's own window may be moving.</summary>
+    Vector Pull()
+    {
+        return pointer() - Island.PointToScreen(new Point(Island.ActualWidth / 2, 0));
+    }
+
+    /// <summary>Where the mouse is, in pixels of the screen. The tests put another one here.</summary>
+    static Func<Point> pointer = () => { GetCursorPos(out var at); return new Point(at.X, at.Y); };
+
+    void Zoom(double to, bool busy)
+    {
+        Resized?.Invoke(to, busy);
+        PercentText.Text = $"{to:0%}";
+        Percent.Visibility = Visibility.Visible;
+        settled.Stop();
+        settled.Start();
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct Pixel { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Pixel at);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
     // ---- State ----
 

@@ -330,14 +330,12 @@ public record Land(string Top, string Light, string Dark, string Line, Func<doub
 public class Ground : FrameworkElement
 {
     Land[] lands = [Land.Of(null)];
-    double scale = 1;
 
     /// <summary>From left to right. Empty is a meadow.</summary>
-    public void Show(IEnumerable<Species> who, double scale)
+    public void Show(IEnumerable<Species> who)
     {
         lands = [.. who.Select(s => Land.Of(s))];
         if (lands.Length == 0) lands = [Land.Of(null)];
-        this.scale = scale;
         InvalidateVisual();
     }
 
@@ -347,7 +345,7 @@ public class Ground : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         if (w < 80 || h < 20) return;
-        double reach = w / 2 - Spot.Margin / scale;
+        double reach = w / 2 - Spot.Margin;
         double Side(int i) => i == 0 ? 0 : i == lands.Length ? w : w / 2 + reach * (2.0 * i / lands.Length - 1);
         for (int i = 0; i < lands.Length; i++) Piece(d, lands[i], Side(i), Side(i + 1), w, h);
     }

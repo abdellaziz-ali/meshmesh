@@ -201,5 +201,14 @@
       </Border>
     </Grid>
     </Border>
+    <!-- Shown while the size changes -->
+    <Border x:Name="Percent" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#F017120E" CornerRadius="12" Padding="12,3" IsHitTestVisible="False">
+      <TextBlock x:Name="PercentText" FontSize="15" FontWeight="SemiBold" FlowDirection="LeftToRight"/>
+    </Border>
+    <!-- Pull it to make the island bigger or smaller. "Left" is the right side here. -->
+    <Border x:Name="Grip" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Bottom" CornerRadius="11" Background="#D917120E" Opacity="0" Cursor="SizeNWSE" FlowDirection="LeftToRight"
+            ToolTip="اسحب عشان تكبّر أو تصغّر، ودبل كليك بيرجّعها 100%" AutomationProperties.Name="غيّر الحجم">
+      <Path Data="M 6,16 L 16,6 M 11,16 L 16,11" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False"/>
+    </Border>
   </Grid>
 </UserControl>

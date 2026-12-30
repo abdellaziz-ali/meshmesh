@@ -485,7 +485,7 @@ public class Animal : Actor
             bool seen = Art.Opacity > 0.01;
             model.View.Visibility = seen ? Visibility.Visible : Visibility.Hidden;
             if (!seen) return;
-            model.Density = Zoom * VisualTreeHelper.GetDpi(Art).DpiScaleX;
+            model.Density = Zoom * At.Scale * VisualTreeHelper.GetDpi(Art).DpiScaleX;
             model.Paint();
             return;
         }

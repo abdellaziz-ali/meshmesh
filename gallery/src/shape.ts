@@ -52,7 +52,7 @@ const fields = (known: Record<string, Check>, needed: string[] = []): Check => (
 const pet = fields({ Species: word, Name: text(0, MAX_PET), Coat: orNull(whole(0, 2147483647)) }, ["Species"]);
 const island = fields(
   {
-    Id: whole(1, MAX_ISLANDS), Shown: flag, Tool: word, Pets: list(0, MAX_PETS, pet), Sky: word, Tint: word, Size: word,
+    Id: whole(1, MAX_ISLANDS), Shown: flag, Tool: word, Pets: list(0, MAX_PETS, pet), Sky: word, Tint: word, Size: word, Scale: orNull(number(0.7, 1.75)),
     Opacity: number(0.4, 1), Sound: flag, Bar: flag, FocusMinutes: whole(1, 600), BreakMinutes: whole(1, 600),
     ZekrEvery: whole(0, 600), Azkar: fields({ Group: whole(0, 132), Minutes: whole(1, 600) }),
   },

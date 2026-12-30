@@ -24,6 +24,10 @@ Any other island can also show a zekr for a minute every 15 minutes to 3 hours (
 
 A reminder rings on the island you choose, or on all of them, whatever the island does. It can be once, on chosen days, or every N minutes between chosen hours, and it can be snoozed for 5, 10 or 30 minutes. If its island is hidden or its screen is unplugged, it rings on the main island. During quiet hours reminders wait.
 
+## Size
+
+Pull the handle that appears at the lower corner of an island, or hold Ctrl and turn the wheel over it. The island, its text, its animals and their homes grow together, from 70% to 175%, and every island has its own size. A double click on the handle brings it back to 100%. The size is also in the right-click menu and in the settings (الشكل والصوت).
+
 ## Progress bar
 
 A thin bar on every island follows its own job:

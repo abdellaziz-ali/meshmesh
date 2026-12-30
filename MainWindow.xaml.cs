@@ -48,7 +48,7 @@ public partial class MainWindow : Window
             hub.SaveChoices();
             Capture.Hide(hub.Config.HideFromCapture);
             if (all) { rebuild.Stop(); rebuild.Start(); }
-            else world?.Restyle();
+            else Restyle();
             Tick();
         };
         rebuild.Tick += (_, _) => { rebuild.Stop(); MakeIsland(); BuildWorld(); };
@@ -100,7 +100,29 @@ public partial class MainWindow : Window
         var view = new IslandView(hub, config);
         view.SettingsWanted += reminder => OpenSettings(config.Id, reminder);
         view.ContextMenu = Menu(config.Id);
+        view.Resized += (zoom, busy) => ResizeIsland(config, zoom, busy);
         return view;
+    }
+
+    /// <summary>Where the main window was before its island began to grow.</summary>
+    double? topBefore;
+
+    void ResizeIsland(WidgetConfig config, double zoom, bool busy)
+    {
+        config.Scale = Math.Round(Math.Clamp(zoom, WidgetConfig.LeastZoom, WidgetConfig.MostZoom), 2);
+        if (config == island.Config) KeepHeadroom(topBefore ??= Top);
+        if (busy) { Restyle(config.Id); return; }
+        topBefore = null;
+        hub.Config.Clean();
+        hub.Change(false);
+        settings?.Reload();
+    }
+
+    void Restyle(int? resizing = null)
+    {
+        KeepHeadroom();
+        world?.Restyle(resizing);
+        world?.MoveIsland(IslandTop); // measured in the new size
     }
 
     void MakeIsland()
@@ -128,6 +150,8 @@ public partial class MainWindow : Window
         }
         var job = new MenuItem { Header = "بتعرض إيه" };
         menu.Items.Add(job);
+        var size = new MenuItem { Header = "الحجم" };
+        menu.Items.Add(size);
         menu.Items.Add(Item("الإعدادات", () => OpenSettings(id, false)));
         menu.Items.Add(Item("تذكير جديد", () => OpenSettings(id, true)));
         var play = new MenuItem { Header = "شغّل مشهد" };
@@ -137,6 +161,14 @@ public partial class MainWindow : Window
         menu.Opened += (_, _) =>
         {
             FillJobs(job, id);
+            size.Items.Clear();
+            if (hub.Config.Profile.Widgets.FirstOrDefault(w => w.Id == id) is { } widget)
+                foreach (double zoom in new[] { 0.75, 1, 1.25, 1.5, 1.75 })
+                {
+                    var item = Item($"{zoom:0%}", () => ResizeIsland(widget, zoom, busy: false));
+                    item.IsChecked = widget.Zoom == zoom;
+                    size.Items.Add(item);
+                }
             trade.Items.Clear();
             foreach (var (name, with) in world?.TradeMenu(id) ?? [])
             {
@@ -235,13 +267,16 @@ public partial class MainWindow : Window
     void ScreensChanged(object? s, EventArgs e) => Later(() => { PlaceOnScreen(); MakeIsland(); BuildWorld(); });
 
     /// <summary>Leave the animals enough sky: at the very top of the screen their jumps would be cut off.</summary>
-    void KeepHeadroom()
+    /// <param name="wish">Where it would like to be, if there is room.</param>
+    void KeepHeadroom(double? wish = null)
     {
+        double top = wish ?? Top;
         Animal.Solid = hub.Config.Solid;
-        if (!hub.Config.ShowPets && island.Config.Sky == SkyMode.Off) return;
+        if (!hub.Config.ShowPets && island.Config.Sky == SkyMode.Off) { if (Top != top) Top = top; return; }
         var screens = Screens.All();
         var area = screens[Screens.Nearest(screens, IslandTop)].Area;
-        Top = Math.Max(Top, area.Top + Spot.HeadroomFor(island.Config) - Above);
+        top = Math.Max(top, area.Top + Spot.HeadroomFor(island.Config) * island.Config.Zoom - Above);
+        if (Top != top) Top = top;
     }
 
     void PlaceOnScreen()

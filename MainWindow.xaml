@@ -1,6 +1,6 @@
 <Window x:Class="AttendanceIsland.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Attendance Island" Width="430" Height="340" WindowStyle="None" AllowsTransparency="True"
+        Title="Attendance Island" Width="960" Height="560" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         FlowDirection="RightToLeft"/>

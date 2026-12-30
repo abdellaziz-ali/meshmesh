@@ -37,7 +37,12 @@ public class WidgetConfig
     public List<PetConfig> Pets { get; set; } = [];
     public SkyMode Sky { get; set; }
     public Tint Tint { get; set; }
+    /// <summary>How versions before 1.5 kept the size. Still written, as the closest one, for them.</summary>
     public IslandSize Size { get; set; } = IslandSize.Normal;
+    public const double LeastZoom = 0.7, MostZoom = 1.75;
+    /// <summary>The size of the island with its animals and their homes. Null in a file of an older version.</summary>
+    public double? Scale { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public double Zoom => Scale ?? Size switch { IslandSize.Small => 0.85, IslandSize.Large => 1.15, _ => 1 };
     public double Opacity { get; set; } = 1;
     public bool Sound { get; set; } = true;
     /// <summary>A thin bar that shows how far its job has come.</summary>
@@ -140,6 +145,8 @@ public class Config
                 w.Pets = (w.Pets ?? []).Where(x => x is not null).Take(WidgetConfig.MostPets).ToList();
                 foreach (var pet in w.Pets) (pet.Species, pet.Name, pet.Coat) = (Known(pet.Species), Short(pet.Name, 14), pet.Coat < 0 ? null : pet.Coat);
                 (w.Tool, w.Sky, w.Tint, w.Size) = (Known(w.Tool), Known(w.Sky), Known(w.Tint), Known(w.Size));
+                w.Scale = double.IsFinite(w.Zoom) ? Math.Round(Math.Clamp(w.Zoom, WidgetConfig.LeastZoom, WidgetConfig.MostZoom), 2) : 1;
+                w.Size = w.Scale < 0.93 ? IslandSize.Small : w.Scale > 1.07 ? IslandSize.Large : IslandSize.Normal;
                 w.Opacity = double.IsFinite(w.Opacity) ? Math.Clamp(w.Opacity, 0.4, 1) : 1;
                 w.FocusMinutes = Math.Clamp(w.FocusMinutes, 1, 600);
                 w.BreakMinutes = Math.Clamp(w.BreakMinutes, 1, 600);

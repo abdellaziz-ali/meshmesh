@@ -11,6 +11,7 @@ public class Weather
     const double Wide = 640, Below = 70, Most = 190;
 
     readonly Spot spot;
+    readonly ScaleTransform zoom = new(1, 1);
     readonly View view = new();
     readonly Window window;
     SkyMode mode;
@@ -21,6 +22,7 @@ public class Weather
     public Weather(Window owner, Spot spot)
     {
         this.spot = spot;
+        view.LayoutTransform = zoom;
         window = new Window
         {
             Owner = owner, Title = "Weather", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, Topmost = true,
@@ -63,7 +65,10 @@ public class Weather
         double left = Math.Clamp(spot.Middle - wide / 2, 0, spot.Area.Width - wide);
         double height = ground + Math.Min(Below, Math.Max(0, spot.Area.Height - spot.Headroom));
         (view.Middle, view.Ground, view.Half) = (spot.Middle - left, ground, spot.Width / 2);
-        (left, double top) = (left + spot.Area.Left, spot.Area.Top + spot.Headroom - ground);
+        double scale = spot.Scale;
+        if (zoom.ScaleX != scale) zoom.ScaleX = zoom.ScaleY = scale;
+        (wide, height) = (wide * scale, height * scale);
+        (left, double top) = (left * scale + spot.Screen.Left, (spot.Headroom - ground) * scale + spot.Screen.Top);
         if (window.Left != left) window.Left = left;
         if (window.Top != top) window.Top = top;
         if (window.Width != wide) window.Width = wide;

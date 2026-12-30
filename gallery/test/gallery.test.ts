@@ -27,7 +27,7 @@ beforeEach(async () => { await db.exec("truncate shares, reports, days"); });
 
 const share = (more: object = {}) => ({
   Name: "مزرعة", Owner: "أحمد", Version: "1.4.0",
-  Islands: [{ Id: 1, Shown: true, Tool: "Clock", Pets: [{ Species: "Cat", Name: "مشمش", Coat: null }], Sky: "Rain", Opacity: 1, ZekrEvery: 0, Azkar: { Group: 0, Minutes: 10 } }],
+  Islands: [{ Id: 1, Shown: true, Tool: "Clock", Pets: [{ Species: "Cat", Name: "مشمش", Coat: null }], Sky: "Rain", Scale: 1.3, Opacity: 1, ZekrEvery: 0, Azkar: { Group: 0, Minutes: 10 } }],
   Party: { Blast: "Fireworks", Hours: 1, Once: false, From: "Shift", Sound: false }, ...more,
 });
 async function call(method: string, path: string, { key, body, raw }: { key?: string; body?: unknown; raw?: string } = {}) {
@@ -177,7 +177,7 @@ test("what is not a share is refused", async () => {
     "no name": share({ Name: "" }), "invisible name": share({ Name: "\u200b\u202e " }), "long name": share({ Name: "x".repeat(25) }),
     "half an emoji": share({ Owner: "a\ud83d" }), "private field": { ...share(), City: "Doha" }, "field in an island": share({ Islands: [{ ...one, City: "Doha" }] }),
     "no islands": share({ Islands: [] }), "13 islands": share({ Islands: Array(13).fill(one) }), "5 animals": share({ Islands: [{ ...one, Pets: Array(5).fill(one.Pets[0]) }] }),
-    "markup as animal": share({ Islands: [{ ...one, Pets: [{ Species: "<b>" }] }] }), "opacity": share({ Islands: [{ ...one, Opacity: 0 }] }),
+    "markup as animal": share({ Islands: [{ ...one, Pets: [{ Species: "<b>" }] }] }), "huge": share({ Islands: [{ ...one, Scale: 40 }] }), "opacity": share({ Islands: [{ ...one, Opacity: 0 }] }),
     "version": share({ Version: "latest" }), "null": null, "list": [], "proto": JSON.parse(`{"__proto__":{}}`),
   };
   for (const [why, body] of Object.entries(wrong)) assert.equal((await call("PUT", `/shares/${randomUUID()}`, { key: secret(), body })).status, 400, why);

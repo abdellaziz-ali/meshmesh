@@ -113,8 +113,14 @@ public class Spot
         : !Animal.Solid ? MinHeadroom : w.Pets.Any(p => p.Species == Species.Rabbit) ? 105 : 101;
 
     public readonly string Name;
-    public readonly Rect Area;
-    public readonly double Offset;
+    /// <summary>In real units, like the places that are saved.</summary>
+    public readonly Rect Screen;
+    /// <summary>How big the island is, with everything that lives around it.</summary>
+    public double Scale { get; private set; } = 1;
+    // From here on everything is measured as if the island had its normal size: the strip is drawn bigger or smaller as a whole.
+    public Size Area => new(Screen.Width / Scale, Screen.Height / Scale);
+    /// <summary>Where this screen starts when all screens are laid side by side.</summary>
+    public double Offset;
     public readonly IslandView Island;
     public readonly bool Home;
     public readonly Canvas Homes = new(), Behind = new(), Front = new();
@@ -122,14 +128,16 @@ public class Spot
     public double Middle, Headroom;
     internal readonly Canvas Root = new() { FlowDirection = FlowDirection.LeftToRight };
     readonly Window window;
+    readonly MatrixTransform zoom = new();
+    /// <summary>While the size is being changed by hand: where the island was. It goes back there when it is made small again.</summary>
+    (double Middle, double Top)? before;
+    /// <summary>From the top of the window to the ground, in real units.</summary>
+    double up;
 
-    /// <param name="offset">Where this screen starts when all screens are laid side by side.</param>
-    public Spot(Window owner, Screens.Info screen, double offset, IslandView island, bool home)
+    public Spot(Window owner, Screens.Info screen, IslandView island, bool home)
     {
-        (Name, Area, Offset, Island, Home) = (screen.Name, screen.Area, offset, island, home);
-        // Things on a platform rise from behind it, so that layer ends at the ground.
-        Behind.Clip = new RectangleGeometry(new Rect(0, 0, Area.Width, Up));
-        Homes.Clip = Behind.Clip;
+        (Name, Screen, Island, Home) = (screen.Name, screen.Area, island, home);
+        Homes.RenderTransform = Behind.RenderTransform = Front.RenderTransform = zoom;
         Root.Children.Add(Homes);
         Root.Children.Add(Behind);
         if (!Home)
@@ -143,20 +151,46 @@ public class Spot
         {
             Owner = owner, Title = "Animal stage", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null,
             Topmost = true, ShowInTaskbar = false, ShowActivated = false, ResizeMode = ResizeMode.NoResize, Focusable = false,
-            Left = Area.Left, Width = Area.Width, Height = Up + Down, Content = Root, FontFamily = new FontFamily("Segoe UI"),
+            Left = Screen.Left, Width = Screen.Width, Content = Root, FontFamily = new FontFamily("Segoe UI"),
         };
         window.SourceInitialized += (_, _) => WindowStyles.Add(window, WindowStyles.ToolWindow | WindowStyles.NoActivate);
         Weather = new Weather(owner, this);
+        Fit();
     }
+
+    /// <summary>Take the size that was chosen for the island.</summary>
+    void Fit()
+    {
+        Scale = Island.Config.Zoom;
+        // Room for the biggest size while it is being changed, so that the window itself stays still.
+        double room = before is null ? Scale : WidgetConfig.MostZoom;
+        up = Up * room;
+        zoom.Matrix = new Matrix(Scale, 0, 0, Scale, 0, up - Up * Scale);
+        // Things on a platform rise from behind it, so that layer ends at the ground.
+        Homes.Clip = Behind.Clip = new RectangleGeometry(new Rect(0, 0, Area.Width, Up));
+        if (window.Height != (Up + Down) * room) window.Height = (Up + Down) * room;
+    }
+
+    /// <param name="busy">The user is still changing the size.</param>
+    public void Rescale(bool busy)
+    {
+        var at = before ?? (RealMiddle, RealTop);
+        before = busy ? at : null;
+        Fit();
+        Put(at.Middle, at.Top);
+    }
+
+    public double RealMiddle => Middle * Scale;
+    public double RealTop => Headroom * Scale;
 
     void Drag()
     {
         var from = Mouse.GetPosition(Root);
-        double middle = Middle;
+        double middle = RealMiddle;
         void Follow(object s, MouseEventArgs e)
         {
             var move = e.GetPosition(Root) - from;
-            Put(middle + move.X, Headroom + move.Y); // the strip itself moves up and down
+            Put(middle + move.X, RealTop + move.Y); // the strip itself moves up and down
         }
         void Drop(object s, MouseEventArgs e)
         {
@@ -175,7 +209,7 @@ public class Spot
     /// <summary>The user finished dragging this platform.</summary>
     public event Action? Moved;
 
-    public double Width => Island.PillWidth;
+    public double Width => Island.PillWidth / Scale;
     /// <summary>From the end of a platform to where an animal can stand.</summary>
     public const double Margin = 26;
     public double Reach => Math.Max(10, Width / 2 - Margin);
@@ -185,15 +219,17 @@ public class Spot
     public void Show() { Weather.Show(); window.Show(); }
     public void Close() { Weather.Close(); window.Close(); }
 
+    /// <summary>In real units, from the left and the top of the screen.</summary>
     public void Put(double middle, double headroom)
     {
+        (middle, headroom) = (middle / Scale, headroom / Scale);
         Middle = Math.Clamp(middle, Width / 2, Math.Max(Width / 2, Area.Width - Width / 2));
         Headroom = Home ? headroom : Math.Clamp(headroom, HeadroomFor(Island.Config), Math.Max(HeadroomFor(Island.Config), Area.Height - 72));
-        double top = Area.Top + Headroom - Up;
+        double top = Screen.Top + RealTop - up;
         if (window.Top != top) window.Top = top;
         // Never spill onto a screen above or below this one.
-        double hidden = Math.Max(0, Up - Headroom);
-        Root.Clip = new RectangleGeometry(new Rect(0, hidden, Area.Width, Math.Max(0, Math.Min(Up + Down, Up - Headroom + Area.Height) - hidden)));
+        double hidden = Math.Max(0, up - RealTop);
+        Root.Clip = new RectangleGeometry(new Rect(0, hidden, Screen.Width, Math.Max(0, Math.Min(window.Height, up - RealTop + Screen.Height) - hidden)));
         PlaceIsland();
         Weather.Follow();
     }
@@ -201,8 +237,8 @@ public class Spot
     void PlaceIsland()
     {
         if (Home) return;
-        Canvas.SetLeft(Island, Middle - Island.PillWidth / 2);
-        Canvas.SetTop(Island, Up);
+        Canvas.SetLeft(Island, RealMiddle - Island.PillWidth / 2);
+        Canvas.SetTop(Island, up);
     }
 
     /// <summary>Place art with x measured from the platform's middle and y from the ground up.</summary>
@@ -251,7 +287,7 @@ public partial class World
     readonly Dictionary<Spot, (Mood Mood, string? Notice)> feelings = [];
     double nextTrip = 40;
     DateTime last = DateTime.UtcNow;
-    bool away, resting, closed;
+    bool away, resting, closed, resizing;
 
     /// <param name="main">The island that lies on the main window, whose top middle is at <paramref name="island"/>.</param>
     /// <param name="others">Makes the islands of the other screens.</param>
@@ -264,13 +300,11 @@ public partial class World
         int home = Screens.Nearest(screens, island);
         var widgets = config.For(screens.Count);
 
-        double offset = 0;
         for (int i = 0, other = 1; i < screens.Count; i++)
         {
             var widget = i == home ? widgets[0] : widgets[other++];
             if (!widget.Shown) continue;
-            var spot = new Spot(owner, screens[i], offset, i == home ? main : others(widget), i == home);
-            offset += spot.Area.Width;
+            var spot = new Spot(owner, screens[i], i == home ? main : others(widget), i == home);
             Spots.Add(spot);
             spot.Weather.Mode = widget.Sky;
             spot.Island.Felt += (mood, text) => Feel(spot, mood, text);
@@ -278,9 +312,10 @@ public partial class World
             nextGroup[spot] = 12 + Random.Shared.NextDouble() * 10;
             if (spot.Home) continue;
             var saved = state.Platforms.GetValueOrDefault(spot.Name);
-            spot.Put(saved?.Middle ?? spot.Area.Width / 2, saved?.Top ?? 90);
-            spot.Moved += () => { state.Platforms[spot.Name] = new Platform(spot.Middle, spot.Headroom); save(); };
+            spot.Put(saved?.Middle ?? spot.Screen.Width / 2, saved?.Top ?? 90);
+            spot.Moved += () => { state.Platforms[spot.Name] = new Platform(spot.RealMiddle, spot.RealTop); save(); };
         }
+        LineUp();
         MoveIsland(island);
 
         if (config.ShowPets)
@@ -340,20 +375,37 @@ public partial class World
         foreach (var spot in new[] { a.Home, b.Home })
         {
             spot.Island.Lay();
-            if (!spot.Home) spot.Put(spot.Middle, spot.Headroom); // a giraffe needs more sky
+            if (!spot.Home) spot.Put(spot.RealMiddle, spot.RealTop); // a giraffe needs more sky
         }
         traded?.Invoke();
     }
 
     /// <summary>Colours, sizes and weather that changed while the animals stay.</summary>
-    public void Restyle()
+    /// <param name="resizing">The island whose size the user is changing now.</param>
+    public void Restyle(int? resizing = null)
     {
+        // Whoever is between two screens has measured a way that is about to change.
+        if (Spots.Any(s => s.Scale != s.Island.Config.Zoom))
+        {
+            plans.RemoveAll(plan => plan.Trip);
+            foreach (var act in acts.Where(a => a.Trip).ToList()) End(act);
+        }
+        this.resizing = resizing is not null;
         foreach (var spot in Spots)
         {
             spot.Island.Restyle();
+            spot.Rescale(spot.Island.Id == resizing);
             spot.Weather.Mode = spot.Island.Config.Sky;
         }
+        LineUp();
         Wake();
+    }
+
+    /// <summary>Lay the screens side by side. A big island makes its screen shorter for those who live there.</summary>
+    void LineUp()
+    {
+        double offset = 0;
+        foreach (var spot in Spots) { spot.Offset = offset; offset += spot.Area.Width; }
     }
 
     public Spot Home => Spots.Single(s => s.Home);
@@ -366,7 +418,7 @@ public partial class World
     {
         var screens = Screens.All();
         if (screens[Screens.Nearest(screens, top)].Name != Home.Name) return false;
-        Home.Put(top.X - Home.Area.Left, top.Y - Home.Area.Top);
+        Home.Put(top.X - Home.Screen.Left, top.Y - Home.Screen.Top);
         return true;
     }
 
@@ -443,7 +495,7 @@ public partial class World
 
     void Schedule()
     {
-        if (Clock > nextTrip && !plans.Any(p => p.Trip) && !acts.Any(a => a.Trip))
+        if (Clock > nextTrip && !resizing && !plans.Any(p => p.Trip) && !acts.Any(a => a.Trip))
         {
             nextTrip = Clock + 5; // try again soon if they are busy now
             var trips = Trips.Where(t => config.Trades || t.Name != Duet.Moving).ToList();

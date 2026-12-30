@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -19,7 +20,6 @@ public partial class SettingsWindow : Window
     internal static readonly (int Id, string Name)[] ZekrGroups = [(0, "حسب الوقت"), (Azkar.MorningEvening, "الصباح والمساء"), (Azkar.Sleep, "النوم"), (1, "الاستيقاظ من النوم"), (25, "بعد الصلاة"), (Azkar.Praise, "فضل التسبيح والتحميد"), (129, "الاستغفار والتوبة"), (107, "الصلاة على النبي ﷺ"), (34, "الهم والحزن"), (35, "الكرب")];
     static readonly (int Minutes, string Name)[] ZekrTimes = [(0, "لأ"), (15, "كل ربع ساعة"), (30, "كل نص ساعة"), (60, "كل ساعة"), (120, "كل ساعتين"), (180, "كل 3 ساعات")];
     static readonly string[] SkyNames = ["من غير طقس", "شمس", "مطر", "تلج", "هوا", "رعد", "ليل ونجوم", "مفاجأة، بيتغيّر لوحده", "حسب الوقت (شمس وليل)", "طقس مدينتك الحقيقي"];
-    static readonly string[] SizeNames = ["صغير", "عادي", "كبير"];
     static readonly string[] RepeatNames = ["مرة واحدة", "كل يوم", "كل كام دقيقة"];
     static readonly (Tint Tint, string Color, string Name)[] Tints = [(Tint.Green, "#97C459", "أخضر"), (Tint.Blue, "#378ADD", "أزرق"), (Tint.Pink, "#D4537E", "وردي"), (Tint.Amber, "#EF9F27", "برتقالي"), (Tint.Violet, "#7F77DD", "بنفسجي")];
     static readonly DayOfWeek[] Week = Enum.GetValues<DayOfWeek>();
@@ -278,14 +278,31 @@ public partial class SettingsWindow : Window
             colours.Children.Add(dot);
         }
         look.Children.Add(colours);
-        look.Children.Add(Row(Label("الحجم", 80), Pick("حجم" + whose, 110, (int)w.Size, i => Change(() => w.Size = (IslandSize)i), SizeNames),
-            Label("الوضوح"), Pick("وضوح" + whose, 90, Math.Clamp((int)Math.Round((1 - w.Opacity) / 0.15), 0, 3), i => Change(() => w.Opacity = 1 - i * 0.15, rebuild: false), "100%", "85%", "70%", "55%"),
+        look.Children.Add(Row([Label("الحجم", 80), .. Sizes(w, whose)]));
+        look.Children.Add(Row(Label("الوضوح", 80), Pick("وضوح" + whose, 90, Math.Clamp((int)Math.Round((1 - w.Opacity) / 0.15), 0, 3), i => Change(() => w.Opacity = 1 - i * 0.15, rebuild: false), "100%", "85%", "70%", "55%"),
             Switch("صوت مع التنبيه", w.Sound, on => Change(() => w.Sound = on, rebuild: false)),
             Switch("شريط التقدّم", w.Bar, on => Change(() => w.Bar = on, rebuild: false))));
         parts.Add(new Expander { Header = "الشكل والصوت", Content = look, IsExpanded = opened.Contains(w.Id), Margin = new Thickness(0, 4, 0, 0) });
         ((Expander)parts[^1]).Expanded += (_, _) => opened.Add(w.Id);
         ((Expander)parts[^1]).Collapsed += (_, _) => opened.Remove(w.Id);
         return Card([.. parts]);
+    }
+
+    /// <summary>Taken when the user lets go, so one pull is one step to undo.</summary>
+    UIElement[] Sizes(WidgetConfig w, string whose)
+    {
+        var text = Label($"{w.Zoom:0%}", 48);
+        var slider = new Slider { Minimum = WidgetConfig.LeastZoom * 100, Maximum = WidgetConfig.MostZoom * 100, Value = Math.Round(w.Zoom * 100), Width = 230, TickFrequency = 1, IsSnapToTickEnabled = true, LargeChange = 10, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }.Named("حجم" + whose);
+        bool pulling = false;
+        void Take()
+        {
+            double to = Math.Round(slider.Value / 100, 2);
+            if (to != w.Zoom) Change(() => w.Scale = to, rebuild: false);
+        }
+        slider.ValueChanged += (_, _) => { text.Text = $"{slider.Value / 100:0%}"; if (!pulling) Take(); };
+        slider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => pulling = true));
+        slider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => { pulling = false; Take(); }));
+        return [slider, text, Note("أو اسحب طرف الويدجت بالماوس")];
     }
 
     readonly HashSet<int> opened = [];
