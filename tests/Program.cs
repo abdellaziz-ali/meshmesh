@@ -313,6 +313,19 @@ Check("still the same day at 3", false, war.Seen(T(29, 3, 59)));
 Check("a new day at 4", true, war.Seen(T(29, 4)));
 Check("nothing left from yesterday", null, war.Due(T(29, 4, 1)));
 
+(war, day, _) = Wars();
+string untouched = Store.Write(day);
+Check("a massive war waits for its chance, however often it is asked for", true, Enumerable.Range(0, 61).All(m => war.Due(T(28, 13).AddMinutes(m)) == new Call(Alarm.Massive)));
+Check("asking changes nothing", untouched, Store.Write(day));
+
+(war, day, _) = Wars();
+war.Prepared(Moment.Supplies, war.Prepare(Moment.Supplies, new Random(1)));
+Check("sandbags until the day ends", (true, true, false), (war.Stocked(T(28, 13)), war.Stocked(T(29, 3, 59)), war.Stocked(T(29, 4))));
+war.Fought(false, T(28, 13));
+Check("a short war leaves them", true, war.Stocked(T(28, 13, 1)));
+war.Fought(true, T(28, 14));
+Check("the massive one takes them", false, war.Stocked(T(28, 14, 1)));
+
 (war, day, wanted) = Wars();
 war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
 Check("20 minutes between wars", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 10)), war.Due(T(28, 13, 11))!.Kind));
@@ -370,6 +383,24 @@ war.Fought(false, T(28, 10, 45)); war.Over(T(28, 11, 30));
 Check("a held back massive war blocks the next one's preparations", null, war.Due(T(28, 11, 41)));
 war.Fought(true, T(28, 11, 50));
 Check("which come after it", new Call(Alarm.Prepare, Moment.Council), war.Due(T(28, 11, 51)));
+
+(war, day, _) = Wars();
+war.Fought(false, T(28, 9)); war.Over(T(28, 9, 1));
+Check("an overdue preparation leaves a minute after a war", ((Call?)null, new Call(Alarm.Prepare, Moment.Council)), (war.Due(T(28, 9, 1).AddSeconds(59)), war.Due(T(28, 9, 2))));
+
+(war, day, _) = Wars();
+war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
+Check("the next war is after the rest, before and after its place", ((DateTime?)T(28, 13, 11), (DateTime?)T(28, 13, 11)), (war.Next(T(28, 12, 55)), war.Next(T(28, 13, 5))));
+Check("which is when it comes", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 11).AddSeconds(-1)), war.Due(T(28, 13, 11))!.Kind));
+Check("after the rest a waiting war is now", T(28, 13, 30), war.Next(T(28, 13, 30)));
+war.Finished(new Session(T(28, 8), T(28, 13)), T(28, 13));
+Check("a called war does not rest", (T(28, 13), Alarm.Massive), (war.Next(T(28, 13))!.Value, war.Due(T(28, 13))!.Kind));
+war.Cut(T(28, 13));
+Check("only when it was cut", (T(28, 13, 2), (Call?)null), (war.Next(T(28, 13, 1))!.Value, war.Due(T(28, 13, 1))));
+var late = new Campaign(new State(), () => new WarChoices(), () => 8);
+late.Seen(T(28, 22)); // places at 23, 1, 3 and 5
+late.Fought(true, T(29, 3));
+Check("a place after the war day has ended never comes", null, late.Next(T(29, 3, 30)));
 
 foreach (var (name, json) in new[] {
     ("no list of shown", """{ "War": { "Began": "2026-12-28T08:00:00", "Shown": null } }"""),

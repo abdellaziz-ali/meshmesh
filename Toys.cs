@@ -146,7 +146,8 @@ public partial class Pet
             // Push it to the other side: walk round it first by leaping over.
             yield return Jump(cat, 140, wheel.X + (wheel.X > Lane ? 24 : -24));
             double goal = wheel.X > Lane ? Near(-10) : Near(10), way = Math.Sign(goal - wheel.X);
-            while (Math.Abs(goal - wheel.X) > 1.5)
+            // A long frame may carry it past the goal, and a narrower island may keep it from getting there.
+            for (double t = 0; t < 5 && (goal - wheel.X) * way > 1.5; t += dt)
             {
                 wheel.X += way * 30 * dt;
                 wheel.Angle += way * 160 * dt;

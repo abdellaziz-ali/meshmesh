@@ -60,7 +60,7 @@ public partial class Pet : Director
     public void Step(bool wanted)
     {
         if (Advance()) return;
-        if (wanted && mood == Mood.Normal) { Waiting = Calm = true; return; }
+        if (wanted && mood != Mood.Alert) { Waiting = Calm = true; return; }
         Run(Next());
     }
 
@@ -101,6 +101,7 @@ public partial class Pet : Director
     {
         if (cat.Free) return; // on a journey
         Say(cat, cat.Voice, Pink);
+        if (world.Busy(this)) return; // a shared scene moves it, and what it holds and wears belongs to that
         Run(Jump(cat, 132, flip: Chance(50)));
         Tag(cat, 1.5);
     }
