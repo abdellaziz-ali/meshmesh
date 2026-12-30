@@ -29,8 +29,10 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
 
     public Moment Moment => moment;
     public Edge Edge => edge;
-    public override bool Trip => Cast.Any(p => p.Home != Cast[0].Home);
+    public override bool Trip => trip;
 
+    // Also when a lone animal has to come home first.
+    readonly bool trip = cast.Any(p => p.Home != cast[0].Home || p.Animal.At != p.Home);
     readonly Action<Canvas>?[] clothes = [.. cast.Select(p => p.Animal.Outfit)];
     Camp[] camps = [];
 
@@ -56,7 +58,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     protected override IEnumerator Play()
     {
         // A lone animal that travels comes home first.
-        foreach (var p in Cast) if (p.Animal.At != p.Home) yield return HopTo(p.Animal, world.Row(p.Home, 0));
+        foreach (var p in Cast) if (p.Animal.At != p.Home) yield return Ride(p.Animal, p.Home, 140);
         var (left, right) = world.Armies();
         camps = [.. Pitch(Side.Left, left), .. Pitch(Side.Right, right)];
         yield return moment switch
@@ -111,6 +113,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     {
         if (who is Animal) { yield return Walk(who, x, speed); yield break; }
         while (who.InAir || who.Y < 0) yield return null;
+        x = Math.Clamp(x, -who.At.Reach, who.At.Reach);
         while (Math.Abs(x - who.X) > 1) yield return Jump(who, 60, who.X + Math.Clamp(x - who.X, -26, 26));
     }
 
@@ -119,6 +122,30 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     {
         yield return Together(camp.All.Select((x, i) => Move(x, camp.Place(i == 0 ? 0 : first + step * (i - 1), length))));
         foreach (var x in camp.All) x.Face = camp.Front;
+    }
+
+    /// <summary>To another island in a few seconds, however far it is, on a clod of grass.</summary>
+    IEnumerator Ride(Animal who, Spot to, double speed)
+    {
+        double there = Math.Sign(to.Offset - who.At.Offset);
+        yield return Walk(who, there * who.At.Reach, speed);
+        while (who.InAir) yield return null;
+        double start = world.Row(who), end = world.Row(to, -there * to.Reach), seconds = Math.Clamp(Math.Abs(end - start) / 800, 1.4, 2.8);
+        var clod = Enter(new Actor(58, 11, 5, Draw.Step) { Free = true, Floating = true }, who.X, -11, who.At);
+        who.Free = who.Floating = true;
+        who.Face = there;
+        for (double t = 0; t < seconds; t += dt)
+        {
+            double part = t / seconds, row = start + (end - start) * part * part * (3 - 2 * part);
+            world.MoveTo(who, row);
+            world.MoveTo(clod, row);
+            who.Y = Math.Sin(t * 6) * 2 * Math.Sin(Math.PI * part);
+            clod.Y = who.Y - 11;
+            yield return null;
+        }
+        world.MoveTo(who, end);
+        Exit(clod);
+        Land(who);
     }
 
     static double LengthOf(Camp camp, double first, double step) => first + step * Math.Max(0, camp.Others.Length - 1);
@@ -181,9 +208,11 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
             foreach (var l in lines) l.Opacity = 1;
             yield return Wait(0.9);
         }
-        // Those who listen take the three parts in turn. A leader without soldiers plays one itself.
+        // One nods, one argues, one sleeps. A leader without soldiers listens itself, and when only two listen, one plays two parts.
         var listeners = camps.SelectMany(c => c.Others.Length > 0 ? c.Others : [c.Chief]).ToArray();
-        yield return Together(Cast.Length == 1 ? [Alone(listeners[0]), Doze(listeners[1])] : listeners.Select((x, i) => (i % 3) switch { 0 => Nod(x), 1 => Argue(x), _ => Doze(x) }));
+        yield return Together(Cast.Length == 1 ? [Turn(Argue(listeners[0]), Nod(listeners[0])), Doze(listeners[1])]
+            : listeners.Length == 2 ? [Nod(listeners[0]), Turn(Argue(listeners[1]), Doze(listeners[1]))]
+            : listeners.Select((x, i) => (i % 3) switch { 0 => Nod(x), 1 => Argue(x), _ => Doze(x) }));
         foreach (var c in camps) Also(Talk(c.Chief, "اتفقنا؟", 1.2));
         yield return Wait(1.2);
         foreach (var x in listeners) Say(x, "تمام!", Green);
@@ -192,16 +221,15 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         foreach (var x in charts) Exit(x);
         yield return Together(tables.Select(Sink));
 
-        // It agrees with itself, and then it does not.
-        IEnumerator Alone(Actor x)
+        IEnumerator Turn(IEnumerator one, IEnumerator two)
         {
-            yield return Argue(x);
-            yield return Nod(x);
+            yield return one;
+            yield return two;
         }
 
         IEnumerator Nod(Actor x)
         {
-            Say(x, "تمام يا فندم", Green);
+            Also(Talk(x, "تمام يا فندم", 1.6));
             for (double t = 0; t < 3; t += dt) { x.Angle = Math.Abs(Math.Sin(t * 5)) * 9 * x.Face; yield return null; }
             x.Angle = 0;
         }
@@ -210,7 +238,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         {
             foreach (var word in new[] { "لأ!", "من هنا!", "طب والغدا؟" })
             {
-                Say(x, word, Red);
+                Also(Talk(x, word, 0.9));
                 yield return Jump(x, 80);
                 yield return Shake(x, 0.5, 10, 28);
                 yield return Wait(0.2);
@@ -440,30 +468,10 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
             Also(Sink(table));
         }
 
-        // Along the platform on tiptoe, and to another island lying low on a clod of grass.
+        // Along the platform on tiptoe.
         IEnumerator Sneak(Spot to, double x)
         {
-            if (spy.At != to)
-            {
-                double there = Math.Sign(to.Offset - spy.At.Offset);
-                yield return Walk(spy, there * spy.At.Reach, 70);
-                double start = world.Row(spy), end = world.Row(to, -there * to.Reach), seconds = Math.Clamp(Math.Abs(end - start) / 800, 1.4, 2.8);
-                var clod = Enter(new Actor(58, 11, 5, Draw.Step) { Free = true, Floating = true }, spy.X, -11, spy.At);
-                spy.Free = spy.Floating = true;
-                spy.Face = there;
-                for (double t = 0; t < seconds; t += dt)
-                {
-                    double part = t / seconds, row = start + (end - start) * part * part * (3 - 2 * part);
-                    world.MoveTo(spy, row);
-                    world.MoveTo(clod, row);
-                    spy.Y = Math.Sin(t * 6) * 2 * Math.Sin(Math.PI * part);
-                    clod.Y = spy.Y - 11;
-                    yield return null;
-                }
-                world.MoveTo(spy, end);
-                Exit(clod);
-                Land(spy);
-            }
+            if (spy.At != to) yield return Ride(spy, to, 70);
             double pace = Math.Max(40, Math.Abs(x - spy.X) / 3);
             for (int walk = ++spy.Walks; walk == spy.Walks && !Go(spy, x, pace * (0.6 + 1.2 * Math.Abs(Math.Sin(clock * 5))));) yield return null;
         }
@@ -497,7 +505,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         }
         yield return Wait(2.8);
         // A few stay beside the outermost islands until the war. See World.Pile.
-        foreach (var (camp, end) in new[] { (camps.First(), -1), (camps.Last(), 1) }) Also(Grow(Enter(new Heap(end), at: camp.Spot), 0.05, Heap.Small, 0.4));
+        foreach (var (camp, end) in new[] { (camps.First(), -1), (camps.Last(), 1) }) Also(Grow(Enter(new Heap(end, camps[0].Spot == camps[^1].Spot), at: camp.Spot), 0.05, Heap.Small, 0.4));
         yield return Together(stacks.Values.SelectMany(s => s).ToList().Select(Sink));
 
         IEnumerator Stack(Camp c)

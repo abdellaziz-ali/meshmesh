@@ -29,7 +29,7 @@ public partial class World
     {
         var (left, right) = Armies();
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        return cast.Length == 0 ? null : new Plan("", cast, cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge));
+        return cast.Length == 0 ? null : new Plan("", cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge));
     }
 
     /// <summary>Show a preparation at once.</summary>
@@ -43,7 +43,11 @@ public partial class World
         foreach (var heap in heaps) Remove(heap);
         heaps.Clear();
         var (left, right) = Armies();
-        if (shown && left.Islands.Length > 0) heaps.AddRange([new Heap(-1) { At = left.Islands[0] }, new Heap(1) { At = right.Islands[^1] }]);
+        if (shown && left.Islands.Length > 0)
+        {
+            var (first, last) = (left.Islands[0], right.Islands[^1]);
+            heaps.AddRange([new Heap(-1, first == last) { At = first }, new Heap(1, first == last) { At = last }]);
+        }
         foreach (var heap in heaps) Add(heap);
         Place();
     }
@@ -51,25 +55,30 @@ public partial class World
 
 /// <summary>A few sandbags on a clod of grass, just outside an island, where they cover no home.</summary>
 /// <param name="side">-1 for the left end of the island, 1 for the right.</param>
+/// <param name="shared">The other army has its heap at the other end of the same island.</param>
 public class Heap : Actor
 {
     public const double Small = 0.7;
+    const double Half = 38 * Small / 2 + 2;
     readonly int side;
+    readonly bool shared;
 
-    public Heap(int side) : base(38, 21, 4, Draw.Sandbags)
+    public Heap(int side, bool shared) : base(38, 21, 4, Draw.Sandbags)
     {
-        this.side = side;
+        (this.side, this.shared) = (side, shared);
         (Size, Free, Floating, Art.IsHitTestVisible) = (Small, true, true, false);
         var clod = new System.Windows.Controls.Canvas { Width = 42 };
         Draw.Step(clod);
         Art.Put(clod, -2, 20);
     }
 
-    /// <summary>It keeps to the end of its island when that gets wider, and on the screen.</summary>
+    /// <summary>It follows the end of its island. Where the screen ends there, it stands at the other end, behind the heap that may be there.</summary>
     public override void Pose(double clock)
     {
-        double half = W * Small / 2 + 2;
-        X = Math.Clamp(At.Middle + side * (At.Width / 2 + half - 6), half, Math.Max(half, At.Area.Width - half)) - At.Middle;
+        double beside = At.Width / 2 + Half - 6;
+        bool Fits(double x) => At.Middle + x >= Half && At.Middle + x <= At.Area.Width - Half;
+        X = side * beside;
+        if (!Fits(X) && -side * (beside + (shared ? 2 * Half : 0)) is var other && Fits(other)) X = other;
         base.Pose(clock);
     }
 }
