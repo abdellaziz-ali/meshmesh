@@ -10,6 +10,7 @@ public class Hub
     public Settings Settings { get; private set; }
     public Attendance Attendance { get; private set; }
     public readonly Agenda Agenda;
+    public readonly Campaign Campaign;
     public readonly Azkar Azkar;
     /// <summary>What this person shares in the gallery.</summary>
     public readonly MyShare Mine;
@@ -24,6 +25,7 @@ public class Hub
         Settings = store.LoadSettings();
         Attendance = new Attendance(State, Settings);
         Agenda = new Agenda(State.Reminders, () => Config.Quiet);
+        Campaign = new Campaign(State, () => Config.War, () => Settings.ShiftHours);
         Azkar = new Azkar(store);
         Mine = store.LoadShare();
     }

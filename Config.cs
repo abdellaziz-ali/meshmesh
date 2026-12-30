@@ -105,6 +105,7 @@ public class Config
     public bool HideFromCapture { get; set; } = true;
     public Party Party { get; set; } = new();
     public Quiet Quiet { get; set; } = new();
+    public WarChoices War { get; set; } = new();
     /// <summary>Look for new versions once a day and install them while nobody is at the computer.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>For the real weather only. Never exported.</summary>
@@ -131,6 +132,9 @@ public class Config
         Party.Blast = Known(Party.Blast);
         Party.From = Known(Party.From);
         Quiet ??= new();
+        War ??= new();
+        War.PerDay = Math.Clamp(War.PerDay, 1, WarChoices.Most);
+        War.Massive = Math.Clamp(War.Massive, 1, War.PerDay);
         City = Short(City, 60);
         foreach (var p in Profiles)
         {

@@ -73,7 +73,7 @@ public partial class SettingsWindow : Window
 
         scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var body = new DockPanel();
-        var edge = new Border { Background = Brushes.White, BorderBrush = Draw.Paint(Edge), BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
+        var edge = new Border { Background = Brushes.White, BorderBrush = Draw.Paint(AttendanceIsland.Look.Edge), BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
         DockPanel.SetDock(edge, Dock.Left);
         DockPanel.SetDock(foot, Dock.Bottom);
         body.Children.Add(edge);
@@ -228,7 +228,7 @@ public partial class SettingsWindow : Window
             var remove = Button("✕", () => Change(() => w.Pets.Remove(pet), refill: true)).Named("شيل " + pet.Name);
             (remove.Padding, remove.Margin) = (new Thickness(7, 3, 7, 3), new Thickness(0));
             chip.Children.Add(remove);
-            animals.Children.Add(new Border { Background = Draw.Paint("#F7F9FB"), BorderBrush = Draw.Paint(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 3, 8, 3), Child = chip });
+            animals.Children.Add(new Border { Background = Draw.Paint("#F7F9FB"), BorderBrush = Draw.Paint(AttendanceIsland.Look.Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 3, 8, 3), Child = chip });
         }
         if (w.Pets.Count < WidgetConfig.MostPets)
             animals.Children.Add(Button("+ ضيف حيوان", () => Change(() =>
