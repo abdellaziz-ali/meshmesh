@@ -16,11 +16,12 @@ public static class Gear
     static readonly Dictionary<(Action<Canvas>, Species?), (On, Model3DGroup)> made = [];
     static Vector3D V(double x, double y, double z) => new(x, y, z);
 
-    public static bool InPaw(Action<Canvas> tool) => tool != Draw.Board && tool != Draw.Tangle;
+    /// <summary>A paw is raised for it. The dummy and the table stand by themselves.</summary>
+    public static bool InPaw(Action<Canvas> tool) => tool != Draw.Board && tool != Draw.Tangle && tool != Draw.HayMan && tool != Draw.MapTable;
 
     public static (On Where, Model3DGroup Piece) Of(Action<Canvas> draw, Species kind)
     {
-        bool fitted = draw == Draw.Shades || draw == Draw.Glasses || draw == Draw.TopHat || draw == Draw.Crown || draw == Draw.ShowerCap || draw == Draw.NightCap || draw == Draw.WoolHat || draw == Draw.PeelHat || draw == Draw.Scarf || draw == Draw.LongScarf;
+        bool fitted = draw == Draw.Shades || draw == Draw.Glasses || draw == Draw.TopHat || draw == Draw.Crown || draw == Draw.ShowerCap || draw == Draw.NightCap || draw == Draw.WoolHat || draw == Draw.PeelHat || draw == Draw.Helmet || draw == Draw.Disguise || draw == Draw.Scarf || draw == Draw.LongScarf;
         var key = (draw, fitted ? kind : (Species?)null);
         return made.TryGetValue(key, out var known) ? known : made[key] = Make(draw, kind);
     }
@@ -37,6 +38,8 @@ public static class Gear
         if (draw == Draw.WoolHat) return (On.Head, Cap(top, wide, "#3E9AD0", "#FFFFFF", dots: false, pom: true));
         if (draw == Draw.NightCap) return (On.Head, NightCap(top, wide));
         if (draw == Draw.PeelHat) return (On.Head, Peel(top));
+        if (draw == Draw.Helmet) return (On.Head, Helmet(top, wide));
+        if (draw == Draw.Disguise) return (On.Head, Disguise(kind));
         if (draw == Draw.Scarf) return (On.Body, Scarf(1));
         if (draw == Draw.LongScarf) return (On.Body, Scarf(4));
         if (draw == Draw.Umbrella) return (On.Hand, Umbrella());
@@ -131,6 +134,43 @@ public static class Gear
             clay.Ball(Paints.Plain("#FFFFFF"), Math.Sin(a) * r * side, low + Math.Sin(up * 1.45) * high, 0.03 + Math.Cos(a) * r * side, 0.05, 0.05, 0.05);
         }
         return clay.Done();
+    }
+
+    /// <summary>A round helmet with a wide edge and a star in front.</summary>
+    static Model3DGroup Helmet(double top, double wide)
+    {
+        double low = top - 0.18, r = 0.52 * wide, high = 0.44;
+        var clay = new Clay().Add(Paints.Plain("#7DB83C", true), Sculpt.Turned(24, [.. Dome.Select(d => (d.Item1 * r, d.Item2 * high))]), Place(0, low, 0.03, 0));
+        clay.Add(Paints.Plain("#5C8F28", true), Sculpt.Turned(24, (r * 0.96, 0.06), (r + 0.03, 0.05), (r + 0.13, -0.01), (r + 0.13, -0.05), (r * 0.94, -0.04)), Place(0, low, 0.03, 0));
+        // The star lies on the slope of the dome.
+        const double slope = 0.62;
+        var middle = V(0, low + Math.Sin(slope) * high, 0.03 + Math.Cos(slope) * r);
+        Vector3D up = V(0, Math.Cos(slope), -Math.Sin(slope)), gold = V(0, 0.02, 0.02);
+        for (int i = 0; i < 5; i++)
+        {
+            double a = i * 2 * Math.PI / 5;
+            clay.Tube(Paints.Plain("#FFCF3A", true), 0.062, 0.012, 1, middle + gold, middle + gold + V(Math.Sin(a) * 0.15, 0, 0) + up * (Math.Cos(a) * 0.15));
+        }
+        return clay.Done();
+    }
+
+    /// <summary>Glasses, eyebrows, a big nose and a moustache.</summary>
+    static Model3DGroup Disguise(Species kind)
+    {
+        var on = new Skinning(Model.ShapeOf(kind).Face);
+        var clay = new Clay();
+        Material rim = Paints.Plain("#17171F", true), hair = Paints.Plain("#3A2418");
+        // On the muzzle, or on what is in front of it.
+        double front = kind switch { Species.Penguin => 0.68, Species.Elephant => 0.66, _ => on.On(0, 1.185).Z };
+        foreach (int s in new[] { -1, 1 })
+        {
+            clay.Tube(rim, 0.03, 0.03, 1, [.. Enumerable.Range(0, 21).Select(i => i * Math.PI / 10).Select(a => on.On(s * 0.255 + Math.Cos(a) * 0.19, 1.33 + Math.Sin(a) * 0.19) + V(0, 0, 0.07))]);
+            clay.Tube(rim, 0.022, 0.022, 1, on.On(s * 0.43, 1.36) + V(0, 0, 0.06), V(s * 0.63, 1.37, 0.12));
+            clay.Tube(hair, 0.055, 0.035, 1, on.On(s * 0.12, 1.57) + V(0, 0, 0.06), on.On(s * 0.27, 1.63) + V(0, 0, 0.06), on.On(s * 0.42, 1.55) + V(0, 0, 0.06));
+            clay.Tube(hair, 0.085, 0.02, 1, V(s * 0.03, 1.07, front + 0.05), V(s * 0.16, 1.07, front + 0.03), V(s * 0.3, 1.0, front - 0.02), V(s * 0.42, 1.04, front - 0.06));
+        }
+        return clay.Tube(rim, 0.026, 0.026, 1, on.On(-0.07, 1.36) + V(0, 0, 0.09), on.On(0.07, 1.36) + V(0, 0, 0.09))
+            .Ball(Paints.Plain("#FF9E8A", true), 0, 1.19, front + 0.07, 0.115, 0.13, 0.12).Done();
     }
 
     static Model3DGroup NightCap(double top, double wide)

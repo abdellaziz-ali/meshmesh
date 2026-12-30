@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     IslandView island = null!;
     SettingsWindow? settings;
     DateTime lastTick = DateTime.Now;
+    /// <summary>The animals of the main island only show their weapons.</summary>
+    public bool Arms;
     /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
     string? owed;
 
@@ -261,6 +263,7 @@ public partial class MainWindow : Window
         KeepHeadroom();
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
         hub.OnScreen = [.. world.Islands];
+        if (Arms) world.ShowArms();
         Tick();
     }
 

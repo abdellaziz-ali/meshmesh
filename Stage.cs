@@ -350,6 +350,12 @@ public partial class World
         return menu;
     }
 
+    /// <summary>The animals of the main island show their weapons until the program closes.</summary>
+    public void ShowArms()
+    {
+        if (Living(Home) is { Length: > 0 } mates) Begin(new Plan("", mates, false, () => new Group(this, mates, g => g.Arms())));
+    }
+
     /// <summary>For each animal of one island, everybody it can trade places with.</summary>
     public List<(string Name, List<(string Name, Action Play)> With)> TradeMenu(int island) =>
         [.. pets.Where(p => p.Home.Island.Id == island && pets.Count > 1).Select(p => (p.Animal.Name, pets.Where(o => o != p)

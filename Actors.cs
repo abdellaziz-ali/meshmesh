@@ -457,7 +457,7 @@ public class Animal : Actor
         if (draw == Draw.SpiderSuit) Draw.SpiderMask(wornHead);
     }
 
-    static readonly Action<Canvas>[] ForHead = [Draw.ShowerCap, Draw.TopHat, Draw.Crown, Draw.Shades, Draw.Glasses, Draw.NightCap, Draw.WoolHat, Draw.PeelHat];
+    static readonly Action<Canvas>[] ForHead = [Draw.ShowerCap, Draw.TopHat, Draw.Crown, Draw.Shades, Draw.Glasses, Draw.NightCap, Draw.WoolHat, Draw.PeelHat, Draw.Helmet, Draw.Disguise];
 
     static void Put(Action<Canvas>? draw, Canvas onBody, Canvas onHead)
     {
@@ -529,7 +529,7 @@ public class Sign : Actor
     public string Text { set => text.Text = value; }
 }
 
-public static class Draw
+public static partial class Draw
 {
     public static Color Rgb(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
