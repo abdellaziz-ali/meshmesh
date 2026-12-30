@@ -15,7 +15,7 @@ A reminder rings on the island you choose, or on all of them, whatever the islan
 
 ## Animals
 
-- Cat, dog, squirrel, mouse, rabbit, fox, panda, giraffe, lion, penguin, monkey and elephant. Up to four on each island, with names.
+- Cat, dog, squirrel, mouse, rabbit, fox, panda, giraffe, lion, penguin, monkey and elephant. Up to four on each island, with names. They are shown in 3D, with their hats, clothes and tools, or in 2D if you turn that off under عام.
 - Each has a favourite toy: yarn, a buried bone, a hidden acorn, a wheel of cheese, a giant carrot, a butterfly, a bamboo pole, tree leaves, a drum, a fish and a belly slide, a banana, a bucket of water.
 - Solo scenes: bath, friend, mouse chase, shopping, fishing, work, skateboard, magic, guitar, football, balloons, garden.
 - Together on one island: chase, ball, nap, a fight over a toy, pyramid, dance, a show for the others, the lion's roar, a slide down the giraffe, the elephant's shower, the banana peel.
