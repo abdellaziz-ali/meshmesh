@@ -16,7 +16,8 @@ public partial class App : Application
         // --update (install a newer version at once, without waiting for a quiet moment),
         // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once),
         // --gallery <address> (another gallery, used for testing),
-        // --arms (the animals of the main island stand still with their weapons, only to look at them)
+        // --arms (the animals of the main island stand still with their weapons, only to look at them),
+        // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
         string data = custom ? Path.GetFullPath(e.Args[i + 1]) : Store.Folder(AppContext.BaseDirectory,
@@ -33,6 +34,9 @@ public partial class App : Application
         int play = Array.IndexOf(e.Args, "--play");
         if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene))
             window.Dispatcher.BeginInvoke(() => window.PlayScene(scene), System.Windows.Threading.DispatcherPriority.Background);
+        int war = Array.IndexOf(e.Args, "--war");
+        if (war >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(war + 1), true, out Moment moment))
+            window.Dispatcher.BeginInvoke(() => window.Rehearse(moment), System.Windows.Threading.DispatcherPriority.Background);
         int party = Array.IndexOf(e.Args, "--party");
         if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))
             window.Dispatcher.BeginInvoke(() => window.Celebrate(blast, "تجربة!", false), System.Windows.Threading.DispatcherPriority.Background);
