@@ -58,7 +58,7 @@ The animals have weapons and go to war: a yarn slingshot, a bone boomerang, a ch
 - Four wars a day, spread over your working hours: three short ones and a massive one. A general picks a plan (ambush, siege or surprise attack) and the battle follows it.
 - Every island with animals joins the massive war. They prepare for it all day: a council, training, a spy, supplies and an oath, and what happens there changes the battle. A lone animal fights straw dummies.
 - Finishing your shift before the massive war starts it then.
-- A war waits while you are away, during quiet hours, a full-screen program or presentation, or while an island shows a reminder or question. One that is running ends in a truce. Missed short wars do not pile up.
+- A war waits while you are away, during quiet hours, a full-screen program or presentation, or while an island shows a reminder or question. One that is already running stops, with a truce, only for a reminder, a question or a full-screen program. Missed short wars do not pile up.
 - Turn them off, choose 1 to 12 a day and how many are massive, or try one, under الحرب. You can also start one from an island's menu (شغّل مشهد). There are no wars while the animals are hidden or Windows animations are off.
 
 ## Weather
