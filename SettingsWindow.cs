@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
     readonly Action<Blast, string, bool> celebrate;
     readonly Updater updater;
     readonly Action install;
+    readonly Action<bool> war;
     readonly ResourceDictionary styles = Styles();
     readonly StackPanel page = new() { Margin = new Thickness(20, 16, 20, 16) };
     readonly ScrollViewer scroll;
@@ -40,9 +41,9 @@ public partial class SettingsWindow : Window
     int filter; // the reminders of one island, or 0 for all
     Reminder? draft, editing;
 
-    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate, Updater updater, Action install)
+    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate, Updater updater, Action install, Action<bool> war)
     {
-        (this.hub, this.screens, this.celebrate, this.updater, this.install) = (hub, screens, celebrate, updater, install);
+        (this.hub, this.screens, this.celebrate, this.updater, this.install, this.war) = (hub, screens, celebrate, updater, install, war);
         updater.Changed += ShowUpdate;
         Closed += (_, _) => updater.Changed -= ShowUpdate;
         Title = "إعدادات Attendance Island";
@@ -51,7 +52,7 @@ public partial class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true; // or an island would cover it
         Resources = styles;
-        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("البروفايلات", Profiles), .. Gallery.Open ? new (string, Action)[] { ("المشاركة", Sharing) } : [], ("عام", General)];
+        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("الحرب", WarPage), ("البروفايلات", Profiles), .. Gallery.Open ? new (string, Action)[] { ("المشاركة", Sharing) } : [], ("عام", General)];
 
         var side = new StackPanel { Width = 150, Margin = new Thickness(0, 12, 0, 0) };
         for (int i = 0; i < pages.Length; i++)
