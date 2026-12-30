@@ -65,6 +65,10 @@ Every hour of the shift, or after any number of hours, every screen shows firewo
 
 It waits while you are away or while a full-screen program or presentation is running. Click a broken screen to end it at once. For the breaking effect the widget takes a picture of the screens, which stays in memory and is never saved.
 
+## Screen sharing
+
+Only you see the widget. Meetings, screen recordings and screenshots leave out its islands, animals, weather, celebrations, menus and settings, and show what is behind them. This includes your own screenshots. The Windows window for saving or opening a file can still show. Turn it off under عام (إخفاء الويدجت عن مشاركة الشاشة) to show the widget to others. It needs Windows 10 version 2004 or later.
+
 ## Profiles
 
 A profile keeps the islands, their jobs, looks and animals. Switching never touches the log or the reminders. Exported settings leave out your name, QID, city, log and reminders.

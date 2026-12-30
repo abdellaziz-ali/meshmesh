@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     {
         hub = new Hub(store);
         updater = new Updater(hub);
+        Capture.Hide(hub.Config.HideFromCapture); // before the first window is made
         InitializeComponent();
         PlaceOnScreen();
         MakeIsland();
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
         hub.Changed += all =>
         {
             hub.SaveChoices();
+            Capture.Hide(hub.Config.HideFromCapture);
             if (all) { rebuild.Stop(); rebuild.Start(); }
             else world?.Restyle();
             Tick();

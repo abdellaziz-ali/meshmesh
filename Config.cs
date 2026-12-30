@@ -96,6 +96,8 @@ public class Config
     public bool Solid { get; set; } = true;
     /// <summary>The animals trade places by themselves now and then.</summary>
     public bool Trades { get; set; } = true;
+    /// <summary>Shared screens, recordings and screenshots do not show the widget.</summary>
+    public bool HideFromCapture { get; set; } = true;
     public Party Party { get; set; } = new();
     public Quiet Quiet { get; set; } = new();
     /// <summary>Look for new versions once a day and install them while nobody is at the computer.</summary>

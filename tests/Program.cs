@@ -232,6 +232,7 @@ Check("azkar stay offline until chosen", "", Chapters([.. new Config().For(3)]))
 Check("each island has its own azkar", "25 28 129", Chapters(new() { Tool = Tool.Azkar, Azkar = new() { Group = 28 } }, new() { Tool = Tool.Azkar, Azkar = new() { Group = 25 } }, new() { ZekrEvery = 30, Azkar = new() { Group = 129 } }));
 Check("the day needs three chapters", "27 28 130", Chapters(new WidgetConfig { Tool = Tool.Azkar }));
 Check("a hidden island needs nothing", "", Chapters(new WidgetConfig { Tool = Tool.Azkar, Shown = false }));
+Check("hidden from shared screens unless turned off", (true, false), (Config.Import("""{ "Profiles": [] }""")!.HideFromCapture, Config.Import("""{ "Profiles": [], "HideFromCapture": false }""")!.HideFromCapture));
 var zc = Config.Import("""{ "Profiles": [{ "Widgets": [{ "Azkar": { "Group": -3, "Minutes": 0 } }, { "Azkar": null }] }] }""")!.Profile.Widgets;
 Check("odd azkar choices are repaired", (0, 1, 0, 10), (zc[0].Azkar.Group, zc[0].Azkar.Minutes, zc[1].Azkar.Group, zc[1].Azkar.Minutes));
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
