@@ -21,6 +21,8 @@ public class PetConfig
 {
     public Species Species { get; set; }
     public string Name { get; set; } = "";
+    /// <summary>Its colour, given when it first appears and kept wherever it moves.</summary>
+    public int? Coat { get; set; }
 }
 
 /// <summary>One island on one screen. The first one can be dragged to any screen; the others fill the rest from left to right.</summary>
@@ -83,6 +85,8 @@ public class Config
     public List<Profile> Profiles { get; set; } = [new()];
     public int Active { get; set; }
     public bool ShowPets { get; set; } = true;
+    /// <summary>The animals trade places by themselves now and then.</summary>
+    public bool Trades { get; set; } = true;
     public Party Party { get; set; } = new();
     public Quiet Quiet { get; set; } = new();
     /// <summary>Look for new versions once a day and install them while nobody is at the computer.</summary>
@@ -123,7 +127,7 @@ public class Config
                 w.Id = i + 1;
                 w.Shown |= i == 0; // the main island is always there
                 w.Pets = (w.Pets ?? []).Where(x => x is not null).Take(WidgetConfig.MostPets).ToList();
-                foreach (var pet in w.Pets) (pet.Species, pet.Name) = (Known(pet.Species), Short(pet.Name, 14));
+                foreach (var pet in w.Pets) (pet.Species, pet.Name, pet.Coat) = (Known(pet.Species), Short(pet.Name, 14), pet.Coat < 0 ? null : pet.Coat);
                 (w.Tool, w.Sky, w.Tint, w.Size) = (Known(w.Tool), Known(w.Sky), Known(w.Tint), Known(w.Size));
                 w.Opacity = double.IsFinite(w.Opacity) ? Math.Clamp(w.Opacity, 0.4, 1) : 1;
                 w.FocusMinutes = Math.Clamp(w.FocusMinutes, 1, 600);

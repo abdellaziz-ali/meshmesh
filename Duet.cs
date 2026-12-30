@@ -7,12 +7,13 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
 {
     public record Piece(string Name, bool ForTwo, Func<Duet, IEnumerator> Play);
 
-    public const string Tour = "تنقّل على المنصات", VisitName = "زيارة";
+    public const string Tour = "تنقّل على المنصات", VisitName = "زيارة", Moving = "تبديل المنصات";
     public static readonly Piece[] Pieces =
     [
         new(Tour, false, d => d.Travel(d.HopTo)),
         new("العنكبوت الخارق", false, d => d.Spider()),
         new(VisitName, true, d => d.Visit()),
+        new(Moving, true, d => d.Move()),
         new("هدايا", true, d => d.Gifts()),
         new("حرب كور التلج", true, d => d.War()),
         new("ماتش تنس", true, d => d.Tennis()),
@@ -125,6 +126,21 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
     }
 
     // ---- Two animals ----
+
+    /// <summary>They meet half way, each with a bundle, and stay at the other's platform.</summary>
+    IEnumerator Move()
+    {
+        Greet();
+        Say(a, "?", Blue);
+        yield return Wait(0.8);
+        Say(b, "♥", Pink);
+        yield return Both(Jump(a, 100), Jump(b, 100));
+        a.Hold(Draw.Bundle);
+        b.Hold(Draw.Bundle);
+        double way = Way(a, b), there = world.Row(b.At, -way * b.At.Reach), here = world.Row(a.At, way * a.At.Reach);
+        yield return Both(HopTo(a, there), After(0.4, HopTo(b, here)));
+        yield return Settle(Cast[0], Cast[1]);
+    }
 
     IEnumerator Visit()
     {

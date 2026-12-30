@@ -9,28 +9,37 @@ namespace AttendanceIsland;
 public partial class Pet : Director
 {
     public readonly Animal Animal;
-    public readonly Spot Home;
+    /// <summary>What the user chose for it.</summary>
+    public readonly PetConfig Choice;
+    public readonly Dwelling House;
+    public Spot Home { get; private set; }
     /// <summary>Its place among the animals that live here, and how many they are.</summary>
-    public readonly int Index, Mates;
+    public int Index { get; private set; }
+    public int Mates { get; private set; }
     public readonly (string Name, Func<IEnumerator> Play)[] Scenes;
 
     Mood mood;
     string? notice; // held up over the head while excited
     int lastScene = -1, outfitScenes;
 
-    public Pet(World world, Animal cat, Spot home, int index, int mates) : base(world)
+    public Pet(World world, Animal cat, PetConfig choice, Spot home, int index, int mates) : base(world)
     {
-        (Animal, Home, Index, Mates) = (cat, home, index, mates);
+        (Animal, Choice, Home, Index, Mates) = (cat, choice, home, index, mates);
+        House = new Dwelling(cat.Species);
         Scenes =
         [
             (ToyName, Toy),
             ("حمّام", Bath), ("لعب مع صاحب", Friend), ("مطاردة الفار", MouseChase), ("تسوّق", Shopping),
             ("صيد سمك", Fishing), ("شغل", Work), ("سكيت بورد", Skate), ("سحر", Magic), ("جيتار", Guitar),
             ("كورة", Football), ("بلالين", Balloons), ("زرع وردة", Garden),
+            ("يدخل بيته", () => Indoors(8)),
         ];
         world.Add(cat);
         cat.Art.Cursor = Cursors.Hand;
         cat.Art.MouseLeftButtonUp += (_, _) => Poke();
+        House.Art.Cursor = Cursors.Hand;
+        House.Art.MouseLeftButtonUp += (_, _) => Knock();
+        cat.Art.ContextMenu = House.Art.ContextMenu = home.Island.ContextMenu;
     }
 
     Animal cat => Animal;
@@ -38,6 +47,8 @@ public partial class Pet : Director
     bool Alone => Mates == 1;
     /// <summary>The middle of its own part of the platform, and how far it may go to each side.</summary>
     public double Lane => Alone ? 0 : Reach * ((2 * Index + 1.0) / Mates - 1);
+    /// <summary>Where its home stands: beside its place, so that both can be seen.</summary>
+    public double Door => Alone ? -Reach * 0.62 : Lane - 20;
     double Span => Alone ? Reach : Math.Max(4, Reach / Mates - 14);
     protected override Spot Here => cat.At;
 
@@ -94,9 +105,24 @@ public partial class Pet : Director
         Tag(cat, 1.5);
     }
 
+    /// <summary>At home it goes in, or comes out when it is inside.</summary>
+    void Knock()
+    {
+        if (cat.Free || world.Busy(this) || cat.At != Home || mood != Mood.Normal) return;
+        if (House.Lived) Poke(); else Run(Indoors(8));
+    }
+
+    /// <summary>These two trade places, on one platform or between two.</summary>
+    public static void Exchange(Pet a, Pet b)
+    {
+        (a.Home, a.Index, a.Mates, b.Home, b.Index, b.Mates) = (b.Home, b.Index, b.Mates, a.Home, a.Index, a.Mates);
+        foreach (var p in new[] { a, b }) p.Animal.Art.ContextMenu = p.House.Art.ContextMenu = p.Home.Island.ContextMenu;
+    }
+
     public override void ClearStage()
     {
         base.ClearStage();
+        House.Lived = false;
         cat.Hold(null);
         cat.Floor = cat.Angle = 0;
         cat.Y = Math.Max(0, cat.Y);
@@ -112,7 +138,7 @@ public partial class Pet : Director
         ChangeClothes();
         if (mood != Mood.Normal) return Excited();
         if (!Alone && Math.Abs(cat.X - Lane) > Span + 2) return Walk(cat, Lane, 45);
-        if (cat.At == Home && Home.Weather.Now != Sky.Clear && Chance(Alone ? 30 : 22)) return Outside(Home.Weather.Now);
+        if (cat.At == Home && Home.Weather.Now != Sky.Clear && Chance(Alone ? 30 : 22)) return Home.Weather.Now is Sky.Rain or Sky.Storm or Sky.Snow or Sky.Night && Chance(35) ? Indoors(R(8, 14)) : Outside(Home.Weather.Now);
         if (Chance(14)) return Toy();
         // The big scenes need the whole platform. With others around they are shows: see Group.
         if (Alone && Chance(32))
@@ -129,7 +155,7 @@ public partial class Pet : Director
             < 40 => Hops(),
             < 50 => Jump(cat, 132, flip: true),
             < 85 => Sit(R(2, 5)),
-            _ => Nap(R(6, 12)),
+            _ => cat.At == Home && Chance(60) ? Indoors(R(7, 14)) : Nap(R(6, 12)),
         };
     }
 
@@ -162,6 +188,32 @@ public partial class Pet : Director
     {
         cat.Sleeping = Calm = true;
         for (double t = 0; t < seconds; t += 2) { Say(cat, "z", Blue); yield return Wait(2); }
+    }
+
+    /// <summary>Into its home. Only its eyes can be seen, until it falls asleep.</summary>
+    IEnumerator Indoors(double seconds)
+    {
+        if (cat.At != Home) { yield return Sit(1); yield break; }
+        yield return Walk(cat, Door, 40);
+        while (cat.InAir) yield return null;
+        for (; cat.Art.Opacity > 0; cat.Art.Opacity -= 4 * dt) yield return null;
+        cat.Art.Opacity = 0;
+        House.Lived = Calm = true;
+        double blink = 1.2, snore = seconds * 0.45;
+        for (double t = 0; t < seconds; t += dt)
+        {
+            bool asleep = t > seconds * 0.4 && t < seconds * 0.85;
+            blink -= dt;
+            House.Shut = asleep || blink < 0.15;
+            if (blink < 0) blink = R(1.4, 3.5);
+            if (asleep && (snore -= dt) < 0) { snore = 1.8; Emit(Letters("z", 13, Blue), cat.X + 8, 44, 5, 9, 1.4); }
+            yield return null;
+        }
+        House.Lived = Calm = false;
+        for (; cat.Art.Opacity < 1; cat.Art.Opacity += 5 * dt) yield return null;
+        cat.Art.Opacity = 1;
+        yield return Jump(cat, 110, Lane);
+        Say(cat, Pick("♪", "♥"), Pick(Green, Pink));
     }
 
     // ---- Scenes ----

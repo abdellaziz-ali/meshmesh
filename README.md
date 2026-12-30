@@ -38,6 +38,12 @@ It waits while you are away or while a full-screen program or presentation is ru
 
 A profile keeps the islands, their jobs, looks and animals. Switching never touches the log or the reminders. Exported settings leave out your name, QID, city, log and reminders.
 
+## Lands and homes
+
+Each island is a floating piece of ground. Every animal has its own part of it, with its own earth, edge and home: a cave for the lion, an igloo for the penguin, a tent for the fox, a piece of cheese for the mouse, and so on. Animals go home to sleep or to get out of the rain. Click a home to send its owner in, or to call it out.
+
+Two animals can trade places, on one island or between two screens, and their homes and ground move with them. Ask for it with a right click (بدّل مكان) or with ⇄ in the settings. They also do it by themselves now and then, unless that is turned off under عام.
+
 ## Updates
 
 Once a day the widget asks GitHub for the latest release of this repository. A newer `AttendanceIsland.exe` is downloaded, compared with the SHA-256 that GitHub gives for it, and installed when nobody has touched the computer for three minutes. If the new version does not start, the old one comes back. The log and choices stay where they are.

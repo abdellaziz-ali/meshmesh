@@ -127,8 +127,18 @@ public partial class MainWindow : Window
         menu.Items.Add(Item("تذكير جديد", () => OpenSettings(id, true)));
         var play = new MenuItem { Header = "شغّل مشهد" };
         menu.Items.Add(play);
+        var trade = new MenuItem { Header = "بدّل مكان" };
+        menu.Items.Add(trade);
         menu.Opened += (_, _) =>
         {
+            trade.Items.Clear();
+            foreach (var (name, with) in world?.TradeMenu(id) ?? [])
+            {
+                var who = new MenuItem { Header = name };
+                foreach (var (other, act) in with) who.Items.Add(Item("مع " + other, act));
+                trade.Items.Add(who);
+            }
+            trade.IsEnabled = trade.Items.Count > 0;
             play.Items.Clear();
             foreach (var (name, act) in world?.SceneMenu(id) ?? []) play.Items.Add(Item(name, act));
             play.IsEnabled = play.Items.Count > 0;
@@ -180,7 +190,7 @@ public partial class MainWindow : Window
     {
         world?.Close();
         KeepHeadroom();
-        world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save);
+        world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
         hub.OnScreen = [.. world.Islands];
         Tick();
     }

@@ -105,6 +105,18 @@ public abstract class Act(World world, Pet[] cast) : Director(world)
         }
     }
 
+    /// <summary>Both stand at their new place: the homes follow in a cloud of dust.</summary>
+    protected IEnumerator Settle(Pet one, Pet two)
+    {
+        foreach (var p in new[] { one, two })
+            for (int i = 0; i < 14; i++) Dot(p.Door + R(-30, 24), R(2, 44), R(-30, 30), R(0, 30), R(9, 18), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.5, 0.9), at: p.Home);
+        world.Trade(one, two);
+        yield return Wait(0.7);
+        foreach (var p in new[] { one, two }) { p.Animal.Hold(null); Say(p.Animal, "♥", Pink); Twinkle(p.Animal); }
+        yield return Both(Jump(one.Animal, 120, flip: true), Jump(two.Animal, 120, flip: true));
+        yield return Wait(0.4);
+    }
+
     /// <summary>Those who watch are not bored.</summary>
     protected IEnumerator Cheer(Animal[] watching)
     {

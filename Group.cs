@@ -7,6 +7,8 @@ public class Group(World world, Pet[] cast, Func<Group, IEnumerator> play) : Act
 {
     public record Piece(string Name, int Weight, Func<Pet[], bool> Fits, Func<Group, IEnumerator> Play);
 
+    public const string Moving = "تبديل البيوت";
+
     static Func<Pet[], bool> Has(params Species[] kinds) => cast => cast.Length > 1 && kinds.Any(k => cast.Any(p => p.Animal.Species == k));
     static readonly Func<Pet[], bool> Any = cast => cast.Length > 1;
 
@@ -15,6 +17,7 @@ public class Group(World world, Pet[] cast, Func<Group, IEnumerator> play) : Act
         new("عرض لوحده", 5, Any, g => g.Star(null)),
         new("مطاردة", 3, Any, g => g.Race()),
         new("تمرير الكورة", 3, Any, g => g.Volley()),
+        new(Moving, 2, Any, g => g.Move(null, null)),
         new("نوم جماعي", 2, Any, g => g.Cuddle()),
         new("خناقة على لعبة", 3, Any, g => g.Fight()),
         new("هرم الحيوانات", 3, Any, g => g.Pyramid()),
@@ -49,6 +52,27 @@ public class Group(World world, Pet[] cast, Func<Group, IEnumerator> play) : Act
         star.ClearStage();
         foreach (var x in But(star.Animal)) Say(x, "♥", Pink);
         yield return Wait(0.6);
+    }
+
+    /// <summary>Two pack their things and trade places. For good, so it is remembered.</summary>
+    public IEnumerator Move(Pet? one, Pet? two)
+    {
+        one ??= Pick(Cast);
+        two ??= Pick(Cast.Where(p => p != one).ToArray());
+        Animal a = one.Animal, b = two.Animal;
+        yield return Aside(Cast.Where(p => p != one && p != two));
+        Tag(a);
+        Tag(b);
+        yield return Both(Walk(a, one.Door, 60), Walk(b, two.Door, 60));
+        (a.Face, b.Face) = (Way(a, b), Way(b, a));
+        Say(a, "?", Blue);
+        yield return Wait(0.6);
+        Say(b, "♥", Pink);
+        yield return Both(Jump(a, 90), Jump(b, 90));
+        a.Hold(Draw.Bundle);
+        b.Hold(Draw.Bundle);
+        yield return Both(Walk(a, two.Lane, 50), Walk(b, one.Lane, 50));
+        yield return Settle(one, two);
     }
 
     IEnumerator Race()

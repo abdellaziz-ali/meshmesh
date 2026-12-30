@@ -133,9 +133,11 @@ public abstract class Director(World world)
         return false;
     }
 
+    /// <summary>A new walk replaces one that is still going, or the two would pull in opposite directions for ever.</summary>
     protected IEnumerator Walk(Actor a, double target, double speed = 40)
     {
-        while (!Go(a, target, speed)) yield return null;
+        int walk = ++a.Walks;
+        while (walk == a.Walks && !Go(a, target, speed)) yield return null;
     }
 
     /// <summary>The jump speed, held back when the platform is close to the top of the screen.</summary>

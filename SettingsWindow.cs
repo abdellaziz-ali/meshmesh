@@ -100,6 +100,9 @@ public class SettingsWindow : Window
         StartDraft(widget);
     }
 
+    /// <summary>The animals changed something themselves.</summary>
+    public void Reload() { if (open == 0) Fill(); }
+
     public void Open(int n) { if (tabs[n].IsChecked == true) Fill(); else tabs[n].IsChecked = true; }
 
     // ---- Changing and undoing ----
@@ -167,6 +170,23 @@ public class SettingsWindow : Window
         foreach (var w in all) Add(WidgetCard(w, all));
     }
 
+    void TradeMenu(Button at, WidgetConfig w, PetConfig pet, List<WidgetConfig> all)
+    {
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft, PlacementTarget = at };
+        foreach (var x in all.Where(x => x.Shown))
+            foreach (var other in x.Pets.Where(o => o != pet))
+            {
+                var item = new MenuItem { Header = $"مع {other.Name} ({AnimalNames[(int)other.Species]}، {WidgetName(x.Id)})" };
+                item.Click += (_, _) => Change(() =>
+                {
+                    int i = w.Pets.IndexOf(pet), j = x.Pets.IndexOf(other);
+                    if (i >= 0 && j >= 0) (w.Pets[i], x.Pets[j]) = (other, pet);
+                }, refill: true);
+                menu.Items.Add(item);
+            }
+        menu.IsOpen = true;
+    }
+
     Border WidgetCard(WidgetConfig w, List<WidgetConfig> all)
     {
         string whose = " " + WidgetName(w.Id);
@@ -196,6 +216,13 @@ public class SettingsWindow : Window
             var chip = new StackPanel { Orientation = Orientation.Horizontal };
             chip.Children.Add(Pick($"حيوان {i + 1}{whose}", 88, (int)pet.Species, k => Change(() => pet.Species = (Species)k), AnimalNames));
             chip.Children.Add(Field($"اسم حيوان {i + 1}{whose}", 84, pet.Name, t => { Change(() => pet.Name = t); return true; }, 14));
+            if (all.Where(x => x.Shown).Sum(x => x.Pets.Count) > 1)
+            {
+                var trade = Button("⇄", () => { }).Named("بدّل مكان " + pet.Name);
+                (trade.Padding, trade.ToolTip) = (new Thickness(7, 3, 7, 3), "بدّل مكانه مع حيوان تاني");
+                trade.Click += (_, _) => TradeMenu(trade, w, pet, all);
+                chip.Children.Add(trade);
+            }
             var remove = Button("✕", () => Change(() => w.Pets.Remove(pet), refill: true)).Named("شيل " + pet.Name);
             (remove.Padding, remove.Margin) = (new Thickness(7, 3, 7, 3), new Thickness(0));
             chip.Children.Add(remove);
@@ -447,7 +474,8 @@ public class SettingsWindow : Window
     {
         var c = hub.Config;
         Add(Card(Title("التشغيل"), Row(Switch("تشغيل مع ويندوز", App.Autostart, on => App.Autostart = on)),
-            Row(Switch("إظهار الحيوانات", c.ShowPets, on => Change(() => hub.Config.ShowPets = on)))));
+            Row(Switch("إظهار الحيوانات", c.ShowPets, on => Change(() => hub.Config.ShowPets = on))),
+            Row(Switch("الحيوانات تبدّل أماكنها لوحدها", c.Trades, on => Change(() => hub.Config.Trades = on, rebuild: false)))));
         Add(Card(Title("ساعات الهدوء"), Row(Switch("التذكيرات تستنى لحد ما تخلص", c.Quiet.On, on => Change(() => hub.Config.Quiet.On = on, rebuild: false))),
             Row(Label("من"), Field("بداية الهدوء", 64, Clock(c.Quiet.From), t => { if (!Clock(t, out var v)) return false; Change(() => hub.Config.Quiet.From = v, rebuild: false); return true; }, 5, true),
                 Label("لـ"), Field("نهاية الهدوء", 64, Clock(c.Quiet.Until), t => { if (!Clock(t, out var v)) return false; Change(() => hub.Config.Quiet.Until = v, rebuild: false); return true; }, 5, true))));

@@ -12,6 +12,8 @@ public class Actor
     public readonly double W, H;
     public double X, Y, Vy, Floor, Face = 1, Angle, Size = 1;
     public bool Moving, Sleeping;
+    /// <summary>How many walks it was sent on. Only the last one moves it.</summary>
+    public int Walks;
     /// <summary>The screen it is on. Set when it enters the stage.</summary>
     public Spot At = null!;
     /// <summary>In front of everything and not tied to the platform.</summary>
@@ -570,6 +572,15 @@ public static class Draw
         c.Put(new TextBlock { Text = "SHOP", FontSize = 7, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, 16, -0.5);
     }
 
+    /// <summary>Everything it owns, on a stick over the shoulder.</summary>
+    public static void Bundle(Canvas c)
+    {
+        c.Line("M 27,22 L 6,5", "#7A4A18", 1.8);
+        c.Oval(-3, 3, 14, 13, "#E2554A").Stroke = Paint("#7C1F1A");
+        c.Shape("M 4,5 L 1,-1 L 6,2 L 10,-1 L 8,5 Z", "#E2554A", "#7C1F1A");
+        foreach (var (x, y) in new[] { (0, 8), (5, 6), (4, 11), (8, 10) }) c.Oval(x, y, 1.8, 1.8, "#FFFFFF", true);
+    }
+
     public static void Bag(Canvas c)
     {
         c.Line("M 32,17 C 32,12 38,12 38,17", "#854F0B", 1.2);
@@ -656,8 +667,9 @@ public static class Draw
     public static void Step(Canvas c)
     {
         double w = c.Width;
-        c.Box(0, 0, w, 11, "#000000", 5.5).Stroke = Paint("#5F5E5A");
-        c.Line($"M 8,3.5 L {w - 8},3.5", "#444444", 1);
+        // A small clod of grass.
+        c.Shape(FormattableString.Invariant($"M 1,4 L {w - 1},4 C {w - 3},9 {w * 0.7},10 {w * 0.62},15 L {w * 0.5},12 L {w * 0.36},16 C {w * 0.3},10 4,9 1,4 Z"), "#A0703F", "#3E2614");
+        c.Box(0, 0, w, 6, "#8CCB5E", 3).Stroke = Paint("#4C7A2C");
     }
 
     public static void SpiderSuit(Canvas c)

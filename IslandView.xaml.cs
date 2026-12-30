@@ -8,7 +8,7 @@ using System.Windows.Media.Animation;
 
 namespace AttendanceIsland;
 
-/// <summary>One island: a pill that grows when it has something to show or to ask.</summary>
+/// <summary>One island: a floating piece of ground that grows when it has something to show or to ask.</summary>
 public partial class IslandView : UserControl
 {
     enum View { Idle, Run, Nudge, Open, Ask, Alert, Done }
@@ -48,6 +48,9 @@ public partial class IslandView : UserControl
         Tick(DateTime.Now);
     }
 
+    /// <summary>Grass and icicles reach out of the island, whatever its size.</summary>
+    protected override Geometry? GetLayoutClip(Size slot) => null;
+
     public int Id => config.Id;
     public WidgetConfig Config => config;
     /// <summary>The user started to drag the island.</summary>
@@ -65,8 +68,8 @@ public partial class IslandView : UserControl
     State state => hub.State;
     Attendance attendance => hub.Attendance;
     Countdown? timer => state.Timers.GetValueOrDefault(config.Id);
-    /// <summary>Wide enough for its animals to stand side by side, whatever the size.</summary>
-    double RestWidth => Math.Max(230, (!hub.Config.ShowPets ? 0 : config.Pets.Count switch { <= 1 => 0, 2 => 260, 3 => 320, _ => 380 }) / scale);
+    /// <summary>Wide enough for its animals and their homes to stand side by side, whatever the size.</summary>
+    double RestWidth => Math.Max(250, (!hub.Config.ShowPets ? 0 : config.Pets.Count switch { <= 1 => 0, 2 => 310, 3 => 400, _ => 490 }) / scale);
 
     /// <summary>Apply the look that was chosen.</summary>
     public void Restyle()
@@ -81,8 +84,13 @@ public partial class IslandView : UserControl
         };
         RunDot.Fill = IdleIcon.Foreground = Draw.Paint(strong);
         SmallTimer.Foreground = BigTimer.Foreground = Draw.Paint(soft);
+        Plate.BorderBrush = Draw.Paint("#80" + strong[1..]);
+        Lay();
         IdleClock.Foreground = config.Tool == Tool.Clock ? Draw.Paint(soft) : Draw.Paint("#FAC775");
     }
+
+    /// <summary>Give every animal its own ground, in the order they live here.</summary>
+    public void Lay() => Earth.Show(hub.Config.ShowPets ? config.Pets.Select(p => p.Species) : [], scale);
 
     // ---- State ----
 
@@ -255,14 +263,13 @@ public partial class IslandView : UserControl
         Refresh();
         var (width, height) = next switch
         {
-            View.Open => (350, 196),
-            View.Ask => (350, 184),
-            View.Done => (350, 156),
-            View.Alert => (350, 152),
-            View.Nudge => (260, 46),
-            _ => (230, 46),
+            View.Open => (350, 206),
+            View.Ask => (350, 194),
+            View.Done => (350, 164),
+            View.Alert => (350, 162),
+            View.Nudge => (280, 54),
+            _ => (250, 54),
         };
-        Island.CornerRadius = new CornerRadius(height > 46 ? 34 : 23);
         Resize(WidthProperty, Math.Max(width, RestWidth));
         Resize(HeightProperty, height);
     }

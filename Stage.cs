@@ -105,7 +105,7 @@ public static class Screens
 /// </summary>
 public class Spot
 {
-    const double Up = 230, Down = 240;
+    const double Up = 230, Down = 290;
     /// <summary>Least room above a platform, so that an animal, its hat and its name always fit.</summary>
     public const double MinHeadroom = 84;
     /// <summary>A giraffe needs more.</summary>
@@ -116,7 +116,7 @@ public class Spot
     public readonly double Offset;
     public readonly IslandView Island;
     public readonly bool Home;
-    public readonly Canvas Behind = new(), Front = new();
+    public readonly Canvas Homes = new(), Behind = new(), Front = new();
     public readonly Weather Weather;
     public double Middle, Headroom;
     internal readonly Canvas Root = new() { FlowDirection = FlowDirection.LeftToRight };
@@ -128,6 +128,8 @@ public class Spot
         (Name, Area, Offset, Island, Home) = (screen.Name, screen.Area, offset, island, home);
         // Things on a platform rise from behind it, so that layer ends at the ground.
         Behind.Clip = new RectangleGeometry(new Rect(0, 0, Area.Width, Up));
+        Homes.Clip = Behind.Clip;
+        Root.Children.Add(Homes);
         Root.Children.Add(Behind);
         if (!Home)
         {
@@ -173,7 +175,9 @@ public class Spot
     public event Action? Moved;
 
     public double Width => Island.PillWidth;
-    public double Reach => Math.Max(10, Width / 2 - 26);
+    /// <summary>From the end of a platform to where an animal can stand.</summary>
+    public const double Margin = 26;
+    public double Reach => Math.Max(10, Width / 2 - Margin);
     /// <summary>Lowest height, below the ground, that is still on the screen and on the stage.</summary>
     public double Floor => -Math.Min(170, Area.Height - Headroom - 30);
 
@@ -183,7 +187,7 @@ public class Spot
     public void Put(double middle, double headroom)
     {
         Middle = Math.Clamp(middle, Width / 2, Math.Max(Width / 2, Area.Width - Width / 2));
-        Headroom = Home ? headroom : Math.Clamp(headroom, HeadroomFor(Island.Config), Math.Max(HeadroomFor(Island.Config), Area.Height - 48));
+        Headroom = Home ? headroom : Math.Clamp(headroom, HeadroomFor(Island.Config), Math.Max(HeadroomFor(Island.Config), Area.Height - 72));
         double top = Area.Top + Headroom - Up;
         if (window.Top != top) window.Top = top;
         // Never spill onto a screen above or below this one.
@@ -235,6 +239,8 @@ public partial class World
     readonly List<Pet> pets = [];
     readonly List<Actor> actors = [];
     readonly List<Particle> particles = [];
+    readonly Config config;
+    readonly Action? traded;
     readonly DispatcherTimer timer = new(DispatcherPriority.Render);
     readonly List<Act> acts = [];
     readonly List<Plan> plans = [];
@@ -246,8 +252,10 @@ public partial class World
 
     /// <param name="main">The island that lies on the main window, whose top middle is at <paramref name="island"/>.</param>
     /// <param name="others">Makes the islands of the other screens.</param>
-    public World(Window owner, Config config, State state, IslandView main, Point island, Func<WidgetConfig, IslandView> others, Action save)
+    /// <param name="traded">Two animals traded places, so the choices changed.</param>
+    public World(Window owner, Config config, State state, IslandView main, Point island, Func<WidgetConfig, IslandView> others, Action save, Action? traded = null)
     {
+        (this.config, this.traded) = (config, traded);
         var screens = Screens.All();
         int home = Screens.Nearest(screens, island);
         var widgets = config.For(screens.Count);
@@ -279,7 +287,8 @@ public partial class World
                 for (int i = 0; i < mates.Count; i++)
                 {
                     string name = string.IsNullOrWhiteSpace(mates[i].Name) ? WidgetConfig.NameFor(pets.Count) : mates[i].Name.Trim();
-                    pets.Add(new Pet(this, new Animal(mates[i].Species, spot.Island.Config.Id - 1 + i, name) { At = spot }, spot, i, mates.Count));
+                    int coat = mates[i].Coat ??= spot.Island.Config.Id - 1 + i;
+                    pets.Add(new Pet(this, new Animal(mates[i].Species, coat, name) { At = spot }, mates[i], spot, i, mates.Count));
                 }
             foreach (var p in pets) p.Animal.X = p.Lane;
         }
@@ -300,6 +309,36 @@ public partial class World
         foreach (var piece in Group.Pieces.Where(p => p.Fits(mates))) menu.Add((piece.Name, () => Begin(Together(spot, piece))));
         foreach (var piece in Trips) menu.Add((piece.Name, () => { if (Cast(piece, spot) is { } plan) Begin(plan); }));
         return menu;
+    }
+
+    /// <summary>For each animal of one island, everybody it can trade places with.</summary>
+    public List<(string Name, List<(string Name, Action Play)> With)> TradeMenu(int island) =>
+        [.. pets.Where(p => p.Home.Island.Id == island && pets.Count > 1).Select(p => (p.Animal.Name, pets.Where(o => o != p)
+            .OrderBy(o => o.Home != p.Home).Select(o => (o.Animal.Name, (Action)(() => AskTrade(p, o)))).ToList()))];
+
+    void AskTrade(Pet a, Pet b)
+    {
+        Pet[] cast = [a, b, .. pets.Where(p => p != a && p != b && (p.Home == a.Home || p.Home == b.Home))];
+        Begin(a.Home == b.Home
+            ? new Plan(Group.Moving, cast, false, () => new Group(this, cast, g => g.Move(a, b)))
+            : new Plan(Duet.Moving, cast, true, () => new Duet(this, cast, true, Duet.Pieces.First(p => p.Name == Duet.Moving))));
+    }
+
+    /// <summary>Each gets the other's place. Their homes and ground move with them.</summary>
+    public void Trade(Pet a, Pet b)
+    {
+        List<PetConfig> one = a.Home.Island.Config.Pets, two = b.Home.Island.Config.Pets;
+        int i = one.IndexOf(a.Choice), j = two.IndexOf(b.Choice);
+        if (i < 0 || j < 0) return; // the choices changed meanwhile, and the world is about to be made again
+        (one[i], two[j]) = (b.Choice, a.Choice);
+        Pet.Exchange(a, b);
+        a.House.Raise = b.House.Raise = 0;
+        foreach (var spot in new[] { a.Home, b.Home })
+        {
+            spot.Island.Lay();
+            if (!spot.Home) spot.Put(spot.Middle, spot.Headroom); // a giraffe needs more sky
+        }
+        traded?.Invoke();
     }
 
     /// <summary>Colours, sizes and weather that changed while the animals stay.</summary>
@@ -364,6 +403,7 @@ public partial class World
     {
         last = DateTime.UtcNow;
         timer.IsEnabled = !closed && !resting && SystemParameters.ClientAreaAnimation && (pets.Count > 0 || Spots.Any(s => s.Weather.Mode != SkyMode.Off));
+        if (!timer.IsEnabled) foreach (var p in pets) p.House.Raise = 1;
         Place();
     }
 
@@ -394,7 +434,7 @@ public partial class World
 
     // ---- Shared scenes: on one platform, or across the screens ----
 
-    bool Busy(Pet p) => acts.Any(a => a.Has(p));
+    public bool Busy(Pet p) => acts.Any(a => a.Has(p));
     bool Taken(Pet p) => Busy(p) || plans.Any(plan => plan.Cast.Contains(p));
 
     void Schedule()
@@ -402,7 +442,7 @@ public partial class World
         if (Clock > nextTrip && !plans.Any(p => p.Trip) && !acts.Any(a => a.Trip))
         {
             nextTrip = Clock + 5; // try again soon if they are busy now
-            var trips = Trips;
+            var trips = Trips.Where(t => config.Trades || t.Name != Duet.Moving).ToList();
             // Everybody likes a visit best.
             var piece = Random.Shared.Next(100) < 40 && trips.Find(t => t.Name == Duet.VisitName) is { } visit ? visit : trips.Count > 0 ? Pick(trips) : null;
             if (piece is not null && Cast(piece, null) is { } plan && plan.Cast.All(p => !Taken(p) && feelings[p.Home].Mood == Mood.Normal)) plans.Add(plan);
@@ -413,7 +453,7 @@ public partial class World
             nextGroup[spot] = Clock + 4;
             var mates = Living(spot);
             if (mates.Length < 2 || feelings[spot].Mood != Mood.Normal || mates.Any(Taken)) continue;
-            plans.Add(Together(spot, Pick(Group.Pieces.Where(p => p.Fits(mates)).SelectMany(p => Enumerable.Repeat(p, p.Weight)).ToList())));
+            plans.Add(Together(spot, Pick(Group.Pieces.Where(p => p.Fits(mates) && (config.Trades || p.Name != Group.Moving)).SelectMany(p => Enumerable.Repeat(p, p.Weight)).ToList())));
         }
     }
 
@@ -508,6 +548,19 @@ public partial class World
 
     void Place()
     {
+        foreach (var p in pets)
+        {
+            var house = p.House;
+            if (house.Art.Parent != p.Home.Homes)
+            {
+                (house.Art.Parent as Canvas)?.Children.Remove(house.Art);
+                p.Home.Homes.Children.Add(house.Art);
+            }
+            // Out of the ground, a little too far, and back.
+            if (house.Raise < 1) house.Raise = Math.Min(1, house.Raise + Dt * 1.3);
+            double up = 1 + 2.7 * Math.Pow(house.Raise - 1, 3) + 1.7 * Math.Pow(house.Raise - 1, 2);
+            p.Home.Set(house.Art, p.Door - Dwelling.Wide / 2, Dwelling.Tall * up);
+        }
         foreach (var a in actors)
         {
             if (!a.Free) a.X = Math.Clamp(a.X, -a.At.Reach - 8, a.At.Reach + 8);
