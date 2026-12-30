@@ -248,6 +248,15 @@ public partial class MainWindow : Window
 
     public void PlayScene(int scene) => world?.SceneMenu(1).ElementAtOrDefault(scene).Play?.Invoke();
 
+    /// <summary>"short", or "short:Ambush-Siege" with the plans of the left and the right army.</summary>
+    public void StartWar(string order)
+    {
+        var parts = order.Split(':', '-');
+        if (parts[0] != "short") return;
+        Tactic? Plan(int i) => Enum.TryParse(parts.ElementAtOrDefault(i), true, out Tactic plan) ? plan : null;
+        world?.Muster(new Call(Alarm.Short), new Edge { Left = Plan(1), Right = Plan(2) });
+    }
+
     // ---- The world ----
 
     /// <summary>The middle of the island's top edge.</summary>
