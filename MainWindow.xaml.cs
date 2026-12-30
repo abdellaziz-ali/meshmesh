@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         RealSky.Update(hub.Config, hub.Config.Profile.Widgets);
         hub.Azkar.Update(hub.Config, now);
         foreach (var view in world?.Views.ToList() ?? [island]) view.Tick(now);
+        TickWars(now, idle);
     }
 
     void Install() => _ = updater.Install(App.StepAside);
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
         view.SettingsWanted += reminder => OpenSettings(config.Id, reminder);
         view.ContextMenu = Menu(config.Id);
         view.Resized += (zoom, busy) => ResizeIsland(config, zoom, busy);
+        view.Felt += (mood, _) => { if (mood == Mood.Alert) StopWar(); };
         return view;
     }
 
@@ -261,18 +263,99 @@ public partial class MainWindow : Window
     {
         var parts = order.Split(':', '-');
         if (parts[0] != "short") return;
+        this.order = null;
         Tactic? Plan(int i) => Enum.TryParse(parts.ElementAtOrDefault(i), true, out Tactic plan) ? plan : null;
         world?.Muster(new Call(Alarm.Short), new Edge { Left = Plan(1), Right = Plan(2) });
     }
 
+    /// <summary>A preparation at once, only to look at it: nothing of it is remembered.</summary>
+    public void Rehearse(Moment moment)
+    {
+        order = null;
+        world?.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
+    }
+
+    // ---- Wars ----
+
+    /// <summary>The scene that the campaign asked for, planned or running. Null: what is planned or running was asked for by hand and is not remembered.</summary>
+    Call? order;
+    bool piled;
+
     /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>
     public void War(bool massive, int? island = null)
     {
-        // The next task fills this.
+        // Animals that hold up a reminder would let the others wait for them, and the war would stop at once.
+        if (world is not { CanFight: true, Mustering: false } || world.Views.Any(v => v.Mood != Mood.Normal)) return;
+        order = null;
+        world.Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island);
     }
 
-    /// <summary>A preparation at once, only to look at it: nothing of it is remembered.</summary>
-    public void Rehearse(Moment moment) => world?.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
+    void TickWars(DateTime now, TimeSpan idle)
+    {
+        if (world is null) return;
+        bool dawn = idle < TimeSpan.FromMinutes(1) && hub.Campaign.Seen(now);
+        bool unwelcome = Celebration.Unwelcome || world.Views.Any(v => v.Mood == Mood.Alert);
+        if (unwelcome) StopWar();
+        bool calm = idle < TimeSpan.FromMinutes(3) && !unwelcome && hub.Config.Quiet.After(now) == now;
+        // What has not begun is asked for again at a better moment.
+        if (order is not null && (dawn || !calm || !hub.Config.War.On)) world.CallOff();
+        if (dawn)
+        {
+            order = null; // what still runs belongs to the day before
+            hub.Save();
+        }
+        // A plan that was dropped for something else is asked for again here.
+        if (calm && world is { CanFight: true, Mustering: false } && hub.Campaign.Due(now) is { } call)
+        {
+            order = call;
+            world.Muster(call, call switch
+            {
+                { Kind: Alarm.Massive } => state.War!.Edge,
+                { Moment: { } moment } => hub.Campaign.Prepare(moment, Random.Shared),
+                _ => new Edge(),
+            });
+        }
+        ShowPile();
+    }
+
+    /// <summary>Somebody needs the user: a war that is fought ends in a truce, and one that is only planned is dropped.</summary>
+    void StopWar()
+    {
+        world?.Fighting?.Truce();
+        world?.CallOff();
+    }
+
+    void BattleBegan(War war)
+    {
+        if (order is null) return;
+        hub.Campaign.Fought(war.Massive, DateTime.Now);
+        Remember();
+    }
+
+    void SceneEnded(Act act, bool played)
+    {
+        if (order is null) return;
+        order = null;
+        if (act is Drill drill && played) hub.Campaign.Prepared(drill.Moment, drill.Edge);
+        else if (act is War { Begun: true }) hub.Campaign.Over(DateTime.Now);
+        else hub.Campaign.Cut(DateTime.Now);
+        Remember();
+    }
+
+    void Remember()
+    {
+        ShowPile();
+        // Just after this frame: when saving fails, the message would let the next frame begin inside this one.
+        Dispatcher.BeginInvoke(hub.Save);
+    }
+
+    /// <summary>The sandbags lie there from the supplies to the massive battle.</summary>
+    void ShowPile()
+    {
+        if (hub.Campaign.Stocked(DateTime.Now) is var stocked && stocked == piled) return;
+        piled = stocked;
+        world?.Pile(stocked);
+    }
 
     // ---- The world ----
 
@@ -286,9 +369,11 @@ public partial class MainWindow : Window
         world?.Close();
         KeepHeadroom();
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
+        (order, piled) = (null, false);
+        world.BattleBegan += BattleBegan;
+        world.Ended += SceneEnded;
         hub.OnScreen = [.. world.Islands];
         if (Arms) world.ShowArms();
-        world.Pile(state.War?.Shown.Contains(Moment.Supplies) == true);
         Tick();
     }
 

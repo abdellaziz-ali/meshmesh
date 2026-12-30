@@ -17,6 +17,7 @@ public partial class World
     public bool Mustering => plans.Any(p => p.Name == Alarmed) || acts.Any(OfWar);
     /// <summary>A war or a preparation left the stage. True when it played to its end: not after a truce.</summary>
     public event Action<Act, bool>? Ended;
+    public event Action<War>? BattleBegan;
 
     static bool OfWar(Act act) => act is War or Drill;
 
@@ -38,8 +39,16 @@ public partial class World
         if (!massive && row.Count > 1) row = Front(row, island);
         var (left, right) = Armies(row);
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        Announce(new Plan(Alarmed, cast, row.Count > 1, () => new War(this, cast, massive, edge)));
+        Announce(new Plan(Alarmed, cast, row.Count > 1, () =>
+        {
+            var war = new War(this, cast, massive, edge);
+            war.BattleBegan += () => BattleBegan?.Invoke(war);
+            return war;
+        }));
     }
+
+    /// <summary>Drops a war or a preparation that has not begun.</summary>
+    public void CallOff() => plans.RemoveAll(p => p.Name == Alarmed);
 
     void Announce(Plan alarm)
     {

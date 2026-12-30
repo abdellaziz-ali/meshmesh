@@ -488,7 +488,7 @@ public partial class SettingsWindow : Window
             hub.Config.Profiles.Add(copy);
             hub.Config.Active = hub.Config.Profiles.Count - 1;
         }, refill: true), main: true)));
-        Add(Card(Title("نقل الإعدادات"), Note("الملف فيه البروفايلات والاحتفال وساعات الهدوء. مفيهوش اسمك ولا QID ولا المدينة ولا السجل ولا التذكيرات."),
+        Add(Card(Title("نقل الإعدادات"), Note("الملف فيه البروفايلات والاحتفال وساعات الهدوء والحرب. مفيهوش اسمك ولا QID ولا المدينة ولا السجل ولا التذكيرات."),
             Row(Button("تصدير", Export), Button("استيراد", Import))));
     }
 

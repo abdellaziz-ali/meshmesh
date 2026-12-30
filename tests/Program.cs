@@ -313,6 +313,19 @@ Check("still the same day at 3", false, war.Seen(T(29, 3, 59)));
 Check("a new day at 4", true, war.Seen(T(29, 4)));
 Check("nothing left from yesterday", null, war.Due(T(29, 4, 1)));
 
+(war, day, _) = Wars();
+string untouched = Store.Write(day);
+Check("a massive war waits for its chance, however often it is asked for", true, Enumerable.Range(0, 61).All(m => war.Due(T(28, 13).AddMinutes(m)) == new Call(Alarm.Massive)));
+Check("asking changes nothing", untouched, Store.Write(day));
+
+(war, day, _) = Wars();
+war.Prepared(Moment.Supplies, war.Prepare(Moment.Supplies, new Random(1)));
+Check("sandbags until the day ends", (true, true, false), (war.Stocked(T(28, 13)), war.Stocked(T(29, 3, 59)), war.Stocked(T(29, 4))));
+war.Fought(false, T(28, 13));
+Check("a short war leaves them", true, war.Stocked(T(28, 13, 1)));
+war.Fought(true, T(28, 14));
+Check("the massive one takes them", false, war.Stocked(T(28, 14, 1)));
+
 (war, day, wanted) = Wars();
 war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
 Check("20 minutes between wars", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 10)), war.Due(T(28, 13, 11))!.Kind));

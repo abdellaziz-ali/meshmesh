@@ -382,6 +382,7 @@ public partial class IslandView : UserControl
     void Finish(DateTime at)
     {
         finished = attendance.Finish(at);
+        hub.Campaign.Finished(finished, DateTime.Now);
         hub.Save();
         Show(View.Done);
     }

@@ -124,6 +124,9 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
         return null;
     }
 
+    /// <summary>Supplies lie ready for the coming massive war.</summary>
+    public bool Stocked(DateTime now) => Today(now)?.Shown.Contains(Moment.Supplies) == true;
+
     /// <summary>The next war, for the settings page. Now when one is waiting; null when there is none.</summary>
     public DateTime? Next(DateTime now)
     {
