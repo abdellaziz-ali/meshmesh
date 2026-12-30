@@ -10,6 +10,7 @@ public class Hub
     public Settings Settings { get; private set; }
     public Attendance Attendance { get; private set; }
     public readonly Agenda Agenda;
+    public readonly Azkar Azkar;
     /// <summary>The islands that are on a screen now.</summary>
     public HashSet<int> OnScreen = [1];
 
@@ -21,6 +22,7 @@ public class Hub
         Settings = store.LoadSettings();
         Attendance = new Attendance(State, Settings);
         Agenda = new Agenda(State.Reminders, () => Config.Quiet);
+        Azkar = new Azkar(store);
     }
 
     /// <summary>The choices changed. True when the islands and animals must be made again, false when only their look changed.</summary>

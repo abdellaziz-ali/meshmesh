@@ -77,6 +77,7 @@ public partial class MainWindow : Window
         updater.Tick();
         if (updater.Ready is not null && hub.Config.AutoUpdate && idle > TimeSpan.FromMinutes(3) && settings is null && !Celebration.Unwelcome) Install();
         RealSky.Update(hub.Config, hub.Config.Profile.Widgets);
+        hub.Azkar.Update(hub.Config, now);
         foreach (var view in world?.Views.ToList() ?? [island]) view.Tick(now);
     }
 
@@ -123,6 +124,8 @@ public partial class MainWindow : Window
             item.Click += (_, _) => onClick();
             return item;
         }
+        var job = new MenuItem { Header = "بتعرض إيه" };
+        menu.Items.Add(job);
         menu.Items.Add(Item("الإعدادات", () => OpenSettings(id, false)));
         menu.Items.Add(Item("تذكير جديد", () => OpenSettings(id, true)));
         var play = new MenuItem { Header = "شغّل مشهد" };
@@ -131,6 +134,7 @@ public partial class MainWindow : Window
         menu.Items.Add(trade);
         menu.Opened += (_, _) =>
         {
+            FillJobs(job, id);
             trade.Items.Clear();
             foreach (var (name, with) in world?.TradeMenu(id) ?? [])
             {
@@ -149,6 +153,37 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("خروج", Close));
         return menu;
+    }
+
+    /// <summary>What this island can show, with a mark on what it shows now.</summary>
+    void FillJobs(MenuItem menu, int id)
+    {
+        menu.Items.Clear();
+        if (hub.Config.Profile.Widgets.FirstOrDefault(w => w.Id == id) is not { } now) return;
+        for (int i = 0; i < SettingsWindow.ToolNames.Length; i++)
+        {
+            var tool = (Tool)i;
+            var item = new MenuItem { Header = SettingsWindow.ToolNames[i], IsChecked = now.Tool == tool };
+            if (tool == Tool.Azkar)
+                foreach (var (group, name) in SettingsWindow.ZekrGroups)
+                {
+                    var chapter = new MenuItem { Header = name, IsChecked = now.Tool == tool && now.Azkar.Group == group };
+                    chapter.Click += (_, _) => GiveJob(id, tool, group);
+                    item.Items.Add(chapter);
+                }
+            else item.Click += (_, _) => GiveJob(id, tool, null);
+            menu.Items.Add(item);
+        }
+    }
+
+    void GiveJob(int id, Tool tool, int? group)
+    {
+        if (hub.Config.Profile.Widgets.FirstOrDefault(w => w.Id == id) is not { } w) return;
+        w.Tool = tool;
+        if (group is { } chapter) w.Azkar.Group = chapter;
+        if (tool != Tool.Focus) state.Timers.Remove(id);
+        hub.Change(true);
+        settings?.Reload();
     }
 
     void OpenSettings(int id, bool reminder)

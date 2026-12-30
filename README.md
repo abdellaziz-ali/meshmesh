@@ -4,14 +4,29 @@ A small always-on-top Windows widget, styled like the iPhone Dynamic Island, wit
 
 Every screen has its own island. Each one has its own job, reminders, animals, weather, colour and size, and can be dragged or hidden.
 
-## What an island does (right-click > الإعدادات)
+## What an island does (right-click > بتعرض إيه, or الإعدادات)
 
 - **Attendance**: press start and finish. It reminds you if you forgot either one, keeps a log and exports it to Excel. Several attendance islands show the same shift.
 - **Focus**: a countdown for focus and break. Every focus island has its own.
 - **Reminders**: shows its next reminder.
 - **Clock**: time and date only.
+- **Azkar**: shows a zekr and changes it every few minutes. Click for the whole text, how often to repeat it, and the next one.
+
+Any other island can also show a zekr for a minute every 15 minutes to 3 hours (ذكر يظهر). It makes no sound, and does not appear during quiet hours or over a full-screen program.
 
 A reminder rings on the island you choose, or on all of them, whatever the island does. It can be once, on chosen days, or every N minutes between chosen hours, and it can be snoozed for 5, 10 or 30 minutes. If its island is hidden or its screen is unplugged, it rings on the main island. During quiet hours reminders wait.
+
+## Progress bar
+
+A thin bar on every island follows its own job:
+
+- **Attendance**: the hours worked today against a full day (8 hours, or as set under الحضور).
+- **Focus**: how much of the focus or break has passed.
+- **Reminders**: how close the next one is, over its interval or its last 24 hours.
+- **Clock**: how much of the day has passed.
+- **Azkar**: the place of the zekr in its chapter.
+
+It hides when there is nothing to measure or while the island asks something. Turn it off for one island under الشكل والصوت.
 
 ## Animals
 
@@ -27,6 +42,12 @@ A reminder rings on the island you choose, or on all of them, whatever the islan
 Sun, rain, snow, wind, thunder or night around an island, a surprise that changes, or one that follows the time of day. The animals react: umbrellas, scarves, a snowman, a kite, a nightcap. Clicks go through it.
 
 The real weather of a city is off unless you choose it. Then the name you type, and the place found for it, are sent to open-meteo.com about every half hour. Nothing else is sent.
+
+## Azkar
+
+The texts are those of Hisn al-Muslim, from hisnmuslim.com, shown word for word. Every island has its own choice of chapter, or can follow the time of day: morning and evening azkar from 4 to 12 and from 15 to 21, praise from 12 to 15, and sleep azkar at night.
+
+Off unless an island uses it. Then the chapters are downloaded once and again after a month, and a copy in `azkar.json` keeps them working without internet. Nothing about you is sent.
 
 ## Hourly celebration
 
@@ -48,7 +69,7 @@ Two animals can trade places, on one island or between two screens, and their ho
 
 Once a day the widget asks GitHub for the latest release of this repository. A newer `AttendanceIsland.exe` is downloaded, compared with the SHA-256 that GitHub gives for it, and installed when nobody has touched the computer for three minutes. If the new version does not start, the old one comes back. The log and choices stay where they are.
 
-Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates and the real weather off, the widget never goes online. Version 1.0.0 cannot update itself.
+Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates, the real weather and azkar off, the widget never goes online. Version 1.0.0 cannot update itself.
 
 To publish a version: raise `Version` in `AttendanceIsland.csproj`, make the portable build, and attach it as `AttendanceIsland.exe` to a release tagged `v` and that number.
 

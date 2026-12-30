@@ -85,6 +85,46 @@
         </DockPanel>
       </Button>
 
+      <!-- One line of a zekr; a click opens all of it -->
+      <Button x:Name="ZekrBar" Style="{StaticResource Bar}" Click="Expand" VerticalAlignment="Top">
+        <TextBlock x:Name="ZekrLine" TextTrimming="CharacterEllipsis"/>
+      </Button>
+
+      <StackPanel x:Name="ZekrView" Margin="12,8,12,0">
+        <DockPanel>
+          <Button Style="{StaticResource Chevron}" Click="Collapse"/>
+          <TextBlock x:Name="ZekrTitle" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <ScrollViewer x:Name="ZekrScroll" Height="128" Margin="0,6,0,8" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <ScrollViewer.Resources>
+            <Style TargetType="ScrollBar">
+              <Setter Property="Width" Value="8"/>
+              <Setter Property="MinWidth" Value="8"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ScrollBar">
+                    <Track x:Name="PART_Track" IsDirectionReversed="True">
+                      <Track.Thumb>
+                        <Thumb>
+                          <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb"><Border Background="#6E6A64" CornerRadius="3" Margin="1,0"/></ControlTemplate>
+                          </Thumb.Template>
+                        </Thumb>
+                      </Track.Thumb>
+                    </Track>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </ScrollViewer.Resources>
+          <TextBlock x:Name="ZekrText" FontSize="17" LineHeight="30" TextWrapping="Wrap" TextAlignment="Center" Padding="4,0"/>
+        </ScrollViewer>
+        <DockPanel>
+          <Button x:Name="ZekrNext" DockPanel.Dock="Right" Width="96" Content="التالي" Background="#3B6D11" Click="NextZekr"/>
+          <TextBlock x:Name="ZekrTimes" Style="{StaticResource Muted}"/>
+        </DockPanel>
+      </StackPanel>
+
       <StackPanel x:Name="OpenView" Margin="12,8,12,0">
         <DockPanel>
           <Button Style="{StaticResource Chevron}" Click="Collapse"/>
@@ -151,6 +191,14 @@
           <Button Content="رجّع العد" Grid.Column="2" Click="UndoFinish"/>
         </Grid>
       </StackPanel>
+
+      <!-- How far the job of this island has come. It fills from the right, like the text. -->
+      <Border x:Name="Track" Height="3" Margin="14,0,14,1" VerticalAlignment="Bottom" CornerRadius="1.5" Background="#33FFFFFF" IsHitTestVisible="False">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition x:Name="TrackDone" Width="0*"/><ColumnDefinition x:Name="TrackLeft"/></Grid.ColumnDefinitions>
+          <Border x:Name="TrackFill" CornerRadius="1.5"/>
+        </Grid>
+      </Border>
     </Grid>
     </Border>
   </Grid>

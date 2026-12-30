@@ -11,7 +11,7 @@ namespace AttendanceIsland;
 /// <summary>One island: a floating piece of ground that grows when it has something to show or to ask.</summary>
 public partial class IslandView : UserControl
 {
-    enum View { Idle, Run, Nudge, Open, Ask, Alert, Done }
+    enum View { Idle, Run, Nudge, Open, Ask, Alert, Done, ZekrBar, Zekr }
 
     /// <summary>Something to answer: a due reminder, or a timer that ran out.</summary>
     record Alert(object Key, string Text, DateTime At, string Yes, Action OnYes, string No, Action OnNo, Reminder? Reminder = null);
@@ -25,6 +25,12 @@ public partial class IslandView : UserControl
     Session? finished;
     Point? pressedAt;
     double scale = 1;
+    ZekrGroup? chapter;
+    int zekr = -1;
+    DateTime zekrUntil;
+    /// <summary>The last time a zekr could appear by itself, counted in steps of ZekrEvery.</summary>
+    long zekrTurn;
+    DateTime? visitUntil;
 
     public IslandView(Hub hub, WidgetConfig config)
     {
@@ -43,6 +49,7 @@ public partial class IslandView : UserControl
             Mouse.Capture(null); // cancels the button press, so a drag is never a click
             Dragged?.Invoke();
         };
+        zekrTurn = ZekrTurn(DateTime.Now);
         Restyle();
         Show(Resting);
         Tick(DateTime.Now);
@@ -83,7 +90,8 @@ public partial class IslandView : UserControl
             _ => ("#97C459", "#C0DD97"),
         };
         RunDot.Fill = IdleIcon.Foreground = Draw.Paint(strong);
-        SmallTimer.Foreground = BigTimer.Foreground = Draw.Paint(soft);
+        SmallTimer.Foreground = BigTimer.Foreground = ZekrLine.Foreground = Draw.Paint(soft);
+        TrackFill.Background = Draw.Paint(strong);
         Plate.BorderBrush = Draw.Paint("#80" + strong[1..]);
         Lay();
         IdleClock.Foreground = config.Tool == Tool.Clock ? Draw.Paint(soft) : Draw.Paint("#FAC775");
@@ -96,6 +104,12 @@ public partial class IslandView : UserControl
 
     public void Tick(DateTime now)
     {
+        Follow(now);
+        ShowProgress(now);
+    }
+
+    void Follow(DateTime now)
+    {
         var wanted = FindAlert(now);
         if (!Equals(wanted?.Key, alert?.Key))
         {
@@ -104,10 +118,11 @@ public partial class IslandView : UserControl
             if (alert is not null && hub.FirstRing(config.Id, alert.Key) && config.Sound) SystemSounds.Asterisk.Play();
         }
         if (alert is not null) return;
+        TickZekr(now);
 
         bool shift = config.Tool == Tool.Attendance;
         bool finish = shift && attendance.ForgotToFinish(now), start = shift && attendance.ReminderDue(now);
-        if ((finish || start) && view is (View.Idle or View.Run or View.Open))
+        if ((finish || start) && view is (View.Idle or View.Run or View.Open or View.ZekrBar))
         {
             askingFinish = finish;
             proposal = finish ? attendance.SuggestedFinish() : state.FirstSeen!.Value;
@@ -128,8 +143,79 @@ public partial class IslandView : UserControl
     {
         Tool.Attendance when state.ActiveStart is not null => View.Run,
         Tool.Focus when timer is not null => View.Run,
+        Tool.Azkar => View.ZekrBar,
         _ => View.Idle,
     };
+
+    /// <summary>Hidden while the island asks something, and when its job has nothing to measure.</summary>
+    void ShowProgress(DateTime now)
+    {
+        double? part = !config.Bar || view is View.Nudge or View.Ask or View.Alert or View.Done ? null : config.Tool switch
+        {
+            Tool.Attendance => Progress.Shift(state, hub.Settings.ShiftHours, now),
+            Tool.Focus => Progress.Timer(timer, timer?.OnBreak == true ? config.BreakMinutes : config.FocusMinutes, now),
+            Tool.Reminders => Progress.Wait(hub.NextOn(config.Id), now),
+            Tool.Clock => Progress.Day(now),
+            Tool.Azkar => chapter is null ? null : Progress.Reading(zekr, chapter.Items.Count),
+            _ => null,
+        };
+        Track.Visibility = part is null ? Visibility.Collapsed : Visibility.Visible;
+        if (part is not { } done) return;
+        (TrackDone.Width, TrackLeft.Width) = (new GridLength(done, GridUnitType.Star), new GridLength(1 - done, GridUnitType.Star));
+        AutomationProperties.SetHelpText(this, $"{done:0%}");
+    }
+
+    // ---- Azkar ----
+
+    long ZekrTurn(DateTime now) => config.ZekrEvery > 0 ? now.Ticks / (config.ZekrEvery * TimeSpan.TicksPerMinute) : 0;
+
+    void TickZekr(DateTime now)
+    {
+        if (config.Tool == Tool.Azkar)
+        {
+            // Never change the words while they are being read.
+            if (view == View.ZekrBar) { if (PickZekr(now)) Refresh(); }
+            return;
+        }
+        if (view == View.ZekrBar && now >= visitUntil) { visitUntil = null; Show(Resting); }
+        long turn = ZekrTurn(now);
+        if (turn == zekrTurn) return;
+        zekrTurn = turn;
+        if (config.ZekrEvery == 0 || view is not (View.Idle or View.Run)) return;
+        if (hub.Config.Quiet.After(now) != now || Celebration.Unwelcome) return;
+        zekrUntil = default; // a new one each time
+        PickZekr(now);
+        if (chapter is null) return;
+        visitUntil = now.AddMinutes(1);
+        Show(View.ZekrBar);
+    }
+
+    /// <summary>Move on when it is time to, or when another chapter begins. True when something changed.</summary>
+    bool PickZekr(DateTime now)
+    {
+        int minutes = config.Azkar.Minutes;
+        var current = hub.Azkar.For(config.Azkar.Group, now);
+        if (current is null) { bool had = chapter is not null; chapter = null; return had || ZekrLine.Text != ZekrWait; }
+        if (current != chapter)
+        {
+            // Not the same one after every start, nor on every island.
+            zekr = (int)((now.Ticks / (minutes * TimeSpan.TicksPerMinute) + config.Id) % current.Items.Count);
+            chapter = current;
+        }
+        else if (now >= zekrUntil) zekr = (zekr + 1) % chapter.Items.Count;
+        else return false;
+        zekrUntil = now.AddMinutes(minutes);
+        return true;
+    }
+
+    string ZekrWait => hub.Azkar.Problem is null ? "بحمّل الأذكار…" : "الأذكار محتاجة إنترنت أول مرة";
+
+    void NextZekr(object s, RoutedEventArgs e)
+    {
+        zekr = (zekr + 1) % chapter!.Items.Count;
+        zekrUntil = DateTime.Now.AddMinutes(config.Azkar.Minutes);
+        Refresh();
+    }
 
     // ---- Focus timer and reminders ----
 
@@ -246,14 +332,24 @@ public partial class IslandView : UserControl
 
     // ---- Look ----
 
-    void Expand(object s, RoutedEventArgs e) => Show(view != View.Nudge ? View.Open : alert is null ? View.Ask : View.Alert);
-    void Collapse(object s, RoutedEventArgs e) => Show(view is View.Ask or View.Alert ? View.Nudge : View.Run);
+    void Expand(object s, RoutedEventArgs e)
+    {
+        if (view == View.ZekrBar) { if (chapter is not null) Show(View.Zekr); return; }
+        Show(view != View.Nudge ? View.Open : alert is null ? View.Ask : View.Alert);
+    }
+
+    void Collapse(object s, RoutedEventArgs e)
+    {
+        if (view != View.Zekr) { Show(view is View.Ask or View.Alert ? View.Nudge : View.Run); return; }
+        Show(Resting);
+        Tick(DateTime.Now);
+    }
 
     void Show(View next)
     {
         view = next;
         foreach (var (v, panel) in new (View, FrameworkElement)[]
-            { (View.Idle, IdleView), (View.Run, RunView), (View.Nudge, NudgeView), (View.Open, OpenView), (View.Ask, AskView), (View.Alert, AlertView), (View.Done, DoneView) })
+            { (View.Idle, IdleView), (View.Run, RunView), (View.Nudge, NudgeView), (View.Open, OpenView), (View.Ask, AskView), (View.Alert, AlertView), (View.Done, DoneView), (View.ZekrBar, ZekrBar), (View.Zekr, ZekrView) })
         {
             panel.Visibility = v == next ? Visibility.Visible : Visibility.Collapsed;
             if (v == next && Motion) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.3)));
@@ -267,7 +363,8 @@ public partial class IslandView : UserControl
             View.Ask => (350, 194),
             View.Done => (350, 164),
             View.Alert => (350, 162),
-            View.Nudge => (280, 54),
+            View.Nudge or View.ZekrBar => (280, 54),
+            View.Zekr => (350, 248),
             _ => (250, 54),
         };
         Resize(WidthProperty, Math.Max(width, RestWidth));
@@ -280,6 +377,7 @@ public partial class IslandView : UserControl
 
     void Refresh()
     {
+        ShowProgress(DateTime.Now);
         switch (view)
         {
             case View.Idle:
@@ -295,6 +393,18 @@ public partial class IslandView : UserControl
                 IdleIcon.Text = config.Tool == Tool.Reminders ? "\uE710" : "\uE768"; // plus, play
                 IdleIcon.Visibility = IdleClock.Text != "" ? Visibility.Collapsed : Visibility.Visible;
                 AutomationProperties.SetName(IdleView, IdleText.Text);
+                break;
+            case View.ZekrBar:
+                ZekrLine.Text = chapter is null ? ZekrWait : chapter.Items[zekr].Brief;
+                AutomationProperties.SetName(ZekrBar, ZekrLine.Text);
+                break;
+            case View.Zekr:
+                var (words, times) = chapter!.Items[zekr];
+                ZekrTitle.Text = chapter.Title;
+                ZekrText.Text = words;
+                ZekrTimes.Text = times > 1 ? $"التكرار: {times}" : "";
+                ZekrNext.Visibility = chapter.Items.Count > 1 ? Visibility.Visible : Visibility.Hidden;
+                ZekrScroll.ScrollToTop();
                 break;
             case View.Run:
                 RunLabel.Text = config.Tool != Tool.Focus ? "حاضر" : timer!.OnBreak ? "راحة" : "تركيز";

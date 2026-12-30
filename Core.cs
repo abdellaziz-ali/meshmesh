@@ -20,6 +20,8 @@ public class Settings
     public TimeSpan RemindFrom { get; set; } = new(6, 0, 0);
     public TimeSpan RemindUntil { get; set; } = new(16, 0, 0);
     public int RemindAfterMinutes { get; set; } = 2;
+    /// <summary>A full day of work, for the progress bar.</summary>
+    public double ShiftHours { get; set; } = 8;
 }
 
 public enum Repeat { Once, Daily, Every }
@@ -303,6 +305,10 @@ public class Store(string folder)
     string SettingsPath => Path.Combine(folder, "settings.json");
 
     public State LoadState() => Load<State>(StatePath);
+
+    string AzkarPath => Path.Combine(folder, "azkar.json");
+    public Dictionary<int, ZekrGroup> LoadAzkar() => Load<Dictionary<int, ZekrGroup>>(AzkarPath);
+    public void SaveAzkar(Dictionary<int, ZekrGroup> groups) => Save(AzkarPath, groups);
 
     /// <summary>The choices. The first time, they are taken from the file of version 1.0, which is copied aside before.</summary>
     public Config LoadConfig(State state)

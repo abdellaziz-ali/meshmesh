@@ -15,7 +15,9 @@ public class SettingsWindow : Window
 {
     // Each list is in the order of its enum.
     static readonly string[] AnimalNames = ["قطة", "كلبة", "سنجاب", "فار", "أرنب", "تعلب", "باندا", "زرافة", "أسد", "بطريق", "قرد", "فيل"];
-    static readonly string[] ToolNames = ["حضور وانصراف", "تركيز وراحة (عدّ تنازلي)", "تذكيرات (بتعرض الأقرب)", "ساعة وتاريخ بس"];
+    internal static readonly string[] ToolNames = ["حضور وانصراف", "تركيز وراحة (عدّ تنازلي)", "تذكيرات (بتعرض الأقرب)", "ساعة وتاريخ بس", "أذكار"];
+    internal static readonly (int Id, string Name)[] ZekrGroups = [(0, "حسب الوقت"), (Azkar.MorningEvening, "الصباح والمساء"), (Azkar.Sleep, "النوم"), (1, "الاستيقاظ من النوم"), (25, "بعد الصلاة"), (Azkar.Praise, "فضل التسبيح والتحميد"), (129, "الاستغفار والتوبة"), (107, "الصلاة على النبي ﷺ"), (34, "الهم والحزن"), (35, "الكرب")];
+    static readonly (int Minutes, string Name)[] ZekrTimes = [(0, "لأ"), (15, "كل ربع ساعة"), (30, "كل نص ساعة"), (60, "كل ساعة"), (120, "كل ساعتين"), (180, "كل 3 ساعات")];
     static readonly string[] SkyNames = ["من غير طقس", "شمس", "مطر", "تلج", "هوا", "رعد", "ليل ونجوم", "مفاجأة، بيتغيّر لوحده", "حسب الوقت (شمس وليل)", "طقس مدينتك الحقيقي"];
     static readonly string[] SizeNames = ["صغير", "عادي", "كبير"];
     static readonly string[] RepeatNames = ["مرة واحدة", "كل يوم", "كل كام دقيقة"];
@@ -247,6 +249,22 @@ public class SettingsWindow : Window
         var parts = new List<UIElement> { head, job, zoo, sky };
         if (w.Sky == SkyMode.Real && hub.Config.City == "") parts.Add(Note("اكتب اسم مدينتك في صفحة «عام» عشان الطقس الحقيقي يشتغل.", Bad));
 
+        if (w.Tool != Tool.Azkar)
+            parts.Add(Row(Label("ذكر يظهر", 80), Pick("ذكر يظهر" + whose, 220, Math.Max(0, Array.FindIndex(ZekrTimes, x => x.Minutes == w.ZekrEvery)), i => Change(() => w.ZekrEvery = ZekrTimes[i].Minutes, refill: true), [.. ZekrTimes.Select(x => x.Name)])));
+        if (w.ShowsAzkar)
+        {
+            var azkar = Row(Label("الأذكار", 80), Pick("نوع الأذكار" + whose, 220, Math.Max(0, Array.FindIndex(ZekrGroups, x => x.Id == w.Azkar.Group)), i => Change(() => w.Azkar.Group = ZekrGroups[i].Id, rebuild: false), [.. ZekrGroups.Select(x => x.Name)]));
+            if (w.Tool == Tool.Azkar)
+            {
+                azkar.Children.Add(Label("وغيّر الذكر كل"));
+                azkar.Children.Add(Field("دقايق الذكر" + whose, 46, w.Azkar.Minutes.ToString(), t => { if (!Minutes(t, out int m)) return false; Change(() => w.Azkar.Minutes = m, rebuild: false); return true; }, 3));
+                azkar.Children.Add(Label("دقيقة"));
+            }
+            parts.Add(azkar);
+            parts.Add(Note("النصوص من حصن المسلم عن طريق hisnmuslim.com، وبيتحفظ منها نسخة على الجهاز عشان تشتغل من غير إنترنت. مفيش أي بيانات بتتبعت عنك."));
+            if (hub.Azkar.Problem is { } trouble) parts.Add(Note(trouble, Bad));
+        }
+
         int count = hub.State.Reminders.Count(r => r.Widget == w.Id || r.Widget == 0);
         parts.Add(Row(Label("التذكيرات", 80), Label(count == 0 ? "مفيش" : count.ToString()),
             Button("ضيف تذكير", () => NewReminder(w.Id)), Button("اعرضهم", () => { Open(1); filter = w.Id; Fill(); })));
@@ -262,7 +280,8 @@ public class SettingsWindow : Window
         look.Children.Add(colours);
         look.Children.Add(Row(Label("الحجم", 80), Pick("حجم" + whose, 110, (int)w.Size, i => Change(() => w.Size = (IslandSize)i), SizeNames),
             Label("الوضوح"), Pick("وضوح" + whose, 90, Math.Clamp((int)Math.Round((1 - w.Opacity) / 0.15), 0, 3), i => Change(() => w.Opacity = 1 - i * 0.15, rebuild: false), "100%", "85%", "70%", "55%"),
-            Switch("صوت مع التنبيه", w.Sound, on => Change(() => w.Sound = on, rebuild: false))));
+            Switch("صوت مع التنبيه", w.Sound, on => Change(() => w.Sound = on, rebuild: false)),
+            Switch("شريط التقدّم", w.Bar, on => Change(() => w.Bar = on, rebuild: false))));
         parts.Add(new Expander { Header = "الشكل والصوت", Content = look, IsExpanded = opened.Contains(w.Id), Margin = new Thickness(0, 4, 0, 0) });
         ((Expander)parts[^1]).Expanded += (_, _) => opened.Add(w.Id);
         ((Expander)parts[^1]).Collapsed += (_, _) => opened.Remove(w.Id);
@@ -391,6 +410,14 @@ public class SettingsWindow : Window
                 Label("لـ"), Field("نهاية التذكير", 64, Clock(s.RemindUntil), t => { if (!Clock(t, out var v)) return false; ChangePerson(x => x.RemindUntil = v); return true; }, 5, true)),
             Row(Label("بعد فتح الجهاز بـ", 110), Field("دقايق قبل التذكير", 50, s.RemindAfterMinutes.ToString(), t => { if (!Minutes(t, out int m)) return false; ChangePerson(x => x.RemindAfterMinutes = m); return true; }, 3), Label("دقيقة")),
             Note("بيشتغل لو فيه ويدجت وظيفتها حضور وانصراف.")));
+        Add(Card(Title("شريط التقدّم"),
+            Row(Label("الدوام الكامل", 110), Field("ساعات الدوام", 54, s.ShiftHours.ToString(CultureInfo.InvariantCulture), t =>
+            {
+                if (!double.TryParse(t.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double h) || h is < 0.5 or > 24) return false;
+                ChangePerson(x => x.ShiftHours = h);
+                return true;
+            }, 5), Label("ساعة (من 0.5 لـ 24)")),
+            Note("الشريط في ويدجت الحضور بيتملي لما تكمّل الساعات دي في اليوم.")));
         Add(Card(Title("بيانات ملف Excel"),
             Row(Label("الاسم", 110), Field("الاسم", 260, s.EmployeeName, t => { ChangePerson(x => x.EmployeeName = t); return true; })),
             Row(Label("QID", 110), Field("QID", 160, s.Qid, t => { ChangePerson(x => x.Qid = t); return true; }, 20, true)),

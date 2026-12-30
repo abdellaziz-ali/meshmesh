@@ -5,7 +5,7 @@ namespace AttendanceIsland;
 public enum Species { Cat, Dog, Squirrel, Mouse, Rabbit, Fox, Panda, Giraffe, Lion, Penguin, Monkey, Elephant }
 
 /// <summary>What an island is used for. Reminders ring whichever one is chosen.</summary>
-public enum Tool { Attendance, Focus, Reminders, Clock }
+public enum Tool { Attendance, Focus, Reminders, Clock, Azkar }
 
 public enum Tint { Green, Blue, Pink, Amber, Violet }
 
@@ -40,8 +40,15 @@ public class WidgetConfig
     public IslandSize Size { get; set; } = IslandSize.Normal;
     public double Opacity { get; set; } = 1;
     public bool Sound { get; set; } = true;
+    /// <summary>A thin bar that shows how far its job has come.</summary>
+    public bool Bar { get; set; } = true;
     public int FocusMinutes { get; set; } = 25;
     public int BreakMinutes { get; set; } = 5;
+    /// <summary>A zekr appears for a minute every so many minutes; 0 for never. An azkar island always shows one.</summary>
+    public int ZekrEvery { get; set; }
+    /// <summary>The azkar of this island, always or now and then.</summary>
+    public ZekrChoice Azkar { get; set; } = new();
+    [System.Text.Json.Serialization.JsonIgnore] public bool ShowsAzkar => Shown && (Tool == Tool.Azkar || ZekrEvery > 0);
 
     static readonly string[] Names = ["مشمش", "سمسم", "بندق", "قطن", "لولو", "كراميل", "فستق", "زيزو"];
     static readonly Species[] First = [Species.Cat, Species.Dog, Species.Squirrel, Species.Mouse];
@@ -134,6 +141,10 @@ public class Config
                 w.Opacity = double.IsFinite(w.Opacity) ? Math.Clamp(w.Opacity, 0.4, 1) : 1;
                 w.FocusMinutes = Math.Clamp(w.FocusMinutes, 1, 600);
                 w.BreakMinutes = Math.Clamp(w.BreakMinutes, 1, 600);
+                w.ZekrEvery = Math.Clamp(w.ZekrEvery, 0, 600);
+                w.Azkar ??= new();
+                w.Azkar.Group = Math.Clamp(w.Azkar.Group, 0, 132); // the chapters of the book
+                w.Azkar.Minutes = Math.Clamp(w.Azkar.Minutes, 1, 600);
             }
         }
         return this;
