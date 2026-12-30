@@ -284,17 +284,19 @@ public partial class MainWindow : Window
     /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>
     public void War(bool massive, int? island = null)
     {
-        // Animals that hold up a reminder would let the others wait for them, and the war would stop at once.
-        if (world is not { CanFight: true, Mustering: false } || world.Views.Any(v => v.Mood != Mood.Normal)) return;
+        if (world is not { CanFight: true, Mustering: false } || Unwelcome) return; // it would stop at once
         order = null;
         world.Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island);
     }
+
+    /// <summary>An island needs the user, or a full-screen program runs.</summary>
+    bool Unwelcome => Celebration.Unwelcome || world?.Views.Any(v => v.Mood == Mood.Alert) == true;
 
     void TickWars(DateTime now, TimeSpan idle)
     {
         if (world is null) return;
         bool dawn = idle < TimeSpan.FromMinutes(1) && hub.Campaign.Seen(now);
-        bool unwelcome = Celebration.Unwelcome || world.Views.Any(v => v.Mood == Mood.Alert);
+        bool unwelcome = Unwelcome;
         if (unwelcome) StopWar();
         bool calm = idle < TimeSpan.FromMinutes(3) && !unwelcome && hub.Config.Quiet.After(now) == now;
         // What has not begun is asked for again at a better moment.
@@ -349,10 +351,11 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(hub.Save);
     }
 
-    /// <summary>The sandbags lie there from the supplies to the massive battle.</summary>
+    /// <summary>The sandbags lie there from the supplies to the massive battle, unless the wars are switched off.</summary>
     void ShowPile()
     {
-        if (hub.Campaign.Stocked(DateTime.Now) is var stocked && stocked == piled) return;
+        bool stocked = hub.Config.War.On && hub.Campaign.Stocked(DateTime.Now);
+        if (stocked == piled) return;
         piled = stocked;
         world?.Pile(stocked);
     }
@@ -366,6 +369,8 @@ public partial class MainWindow : Window
 
     void BuildWorld()
     {
+        // What is cut off by this does not start over at once after every changed choice.
+        if (world?.Marching is { } scene) SceneEnded(scene, played: false);
         world?.Close();
         KeepHeadroom();
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });

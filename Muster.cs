@@ -13,6 +13,8 @@ public partial class World
     /// <summary>The animals are shown, animations are on, and someone lives here.</summary>
     public bool CanFight => !closed && pets.Count > 0 && SystemParameters.ClientAreaAnimation;
     public War? Fighting => acts.OfType<War>().FirstOrDefault();
+    /// <summary>The war or preparation that is on the stage now.</summary>
+    public Act? Marching => acts.FirstOrDefault(OfWar);
     /// <summary>A war or a preparation is planned or running.</summary>
     public bool Mustering => plans.Any(p => p.Name == Alarmed) || acts.Any(OfWar);
     /// <summary>A war or a preparation left the stage. True when it played to its end: not after a truce.</summary>
