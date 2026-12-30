@@ -148,17 +148,15 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
 
     // ---- Before the battle ----
 
-    /// <summary>Two armies from the Cast, each with its places.</summary>
+    /// <summary>Two armies from the cast, each with its places.</summary>
     void Recruit()
     {
-        var islands = Cast.GroupBy(p => p.Animal.At).OrderBy(g => g.Key.Offset).Select(g => g.OrderBy(p => p.Index).ToArray()).ToArray();
-        var row = islands.SelectMany(i => i).ToArray();
-        int cut = islands.Length > 1 ? islands.Take(Campaign.CutAt([.. islands.Select(i => i.Length)])).Sum(i => i.Length) : (row.Length + 1) / 2;
+        var (ours, theirs) = world.Armies(Cast.Select(p => p.Home));
         int full = massive ? 12 : 5;
 
         List<Soldier> Enlist(IEnumerable<Pet> who) => [.. who.Select(p => new Soldier(p.Animal, p.Animal))];
-        left = Lead(new Army(Side.Left, Enlist(row[..cut].Reverse()), full), edge.Left);
-        right = Lead(new Army(Side.Right, straw ? [Dummy(), Dummy()] : Enlist(row[cut..]), full), edge.Right);
+        left = Lead(new Army(Side.Left, Enlist(ours.Pets.Reverse()), full), edge.Left);
+        right = Lead(new Army(Side.Right, straw ? [Dummy(), Dummy()] : Enlist(theirs.Pets), full), edge.Right);
         foreach (var s in right.All.Where(s => s.Animal is null)) s.Body.X = s.Place;
 
         Army Lead(Army army, Tactic? plan)
@@ -175,7 +173,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             return army;
         }
 
-        Soldier Dummy() => new(Enter(new Actor(38, 50, 10, Draw.HayMan) { Floating = true, Face = -1 }, 0, -60), null);
+        Soldier Dummy() => new(Enter(new HayMan { Floating = true }, 0, -60), null);
     }
 
     double Front(Spot at, int count) => !Shared ? at.Reach - 48 : -at.Reach * (count > 1 ? 0.4 : 0.7);
@@ -198,46 +196,37 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             Exit(title);
             yield break;
         }
-        // Side by side around the table, the general in the middle.
-        var here = army.All.Where(s => s.Ground == ground).ToArray();
-        double from = -ground.Reach, to = Shared ? -ground.Reach * 0.2 : ground.Reach, middle = army.Way * (from + to) / 2;
-        double step = Math.Min(48, (to - from) / Math.Max(1, here.Length - 1));
-        double At(int i) => middle + army.Way * (here.Length / 2 - i) * step;
-        int seat = here.Length / 2;
-        double desk = At(seat);
+        // The general stands before the table with the others behind it, so that nobody covers the plan.
+        var others = army.All.Skip(1).Where(s => s.Ground == ground).ToArray();
+        double reach = ground.Reach, desk = Shared ? Math.Max(-reach, -reach * 0.2 - 58) : Math.Min(0, reach - 74), step = Math.Min(46, (desk + reach) / Math.Max(1, others.Length));
         general.Animal.Dress(Draw.Helmet);
         Say(body, "اجتماع!", Red);
-        for (int i = 1, free = 0; i < here.Length; i++, free++)
-        {
-            if (free == seat) free++;
-            Also(Gather(here[i].Body, At(free)));
-        }
-        yield return March(body, desk, 1.4);
+        for (int i = 0; i < others.Length; i++) Also(Gather(others[i].Body, army.Way * (desk - step * (i + 1))));
+        yield return March(body, army.Way * desk, 1.4);
         body.Face = army.Way;
-        var table = Enter(new Actor(50, 27, 14, Draw.MapTable) { Size = 1.2, Floating = true }, desk, 0, ground);
+        var table = Enter(new Actor(50, 27, 14, Draw.MapTable) { Floating = true }, army.Way * (desk + 38), 0, ground);
         yield return Rise(table);
-        var map = Enter(new Actor(50, 27, 15) { Size = 1.2, Floating = true }, desk, 0, ground);
-        Also(Listen(here[1..], general));
-        if (here.Length == 1) Also(Consult(body));
-        foreach (var stroke in Arrows(army.Tactic))
-        {
-            stroke(map.Art);
-            Also(Shake(body, 0.3, 7, 22));
-            Say(body, Pick("هنا", "وبعدين", "من هنا", "بص"), Amber);
-            yield return Wait(0.7);
-        }
+        var chart = Enter(new Actor(58, 38, 30, Drill.Paper) { Free = true, Floating = true }, table.X + army.Way * 5, 34, ground);
+        yield return Grow(chart, 0.05, 1, 0.3);
+        Also(Listen(others, general));
+        if (others.Length == 0) Also(Consult(body));
+        var plan = chart.Art.Put(Drill.PlanOf(army.Tactic), 0, 0);
+        Also(Shake(body, 0.6, 7, 22));
+        Say(body, Pick("بصوا هنا", "الخطة أهي"), Amber);
+        for (double t = 0; t < 1; t += dt) { plan.Opacity = t; yield return null; }
+        plan.Opacity = 1;
         var name = Enter(new Sign(plans[army.Tactic]), at: ground);
-        Also(Hover(name, general, desk));
+        Also(Hover(name, general, body.X));
         yield return Jump(body, 80);
-        yield return Wait(3.6);
+        yield return Wait(4);
         Exit(name);
-        Exit(map);
+        Exit(chart);
         Also(Sink(table));
 
         IEnumerator Gather(Actor a, double x)
         {
             yield return March(a, x, 1.4);
-            a.Face = Math.Sign(desk - x);
+            a.Face = army.Way;
         }
     }
 
@@ -272,28 +261,6 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
         Say(general.Body, "اصحى!", Red);
         yield return Jump(sleeper, 100);
     }
-
-    /// <summary>The strokes of a plan, for the free middle of the map.</summary>
-    static Action<Canvas>[] Arrows(Tactic plan) => plan switch
-    {
-        Tactic.Ambush =>
-        [
-            c => c.Line("M 25,5.4 L 25,8.6 M 23.4,7 L 26.6,7", "#1F4E8A", 1.6),
-            c => c.Line("M 8,11 C 11,5.4 15,5 20,6.6 M 17,4 L 20.4,6.8 L 16.6,9", Red, 1.7),
-            c => c.Line("M 42,11 C 39,5.4 35,5 30,6.6 M 33,4 L 29.6,6.8 L 33.4,9", Red, 1.7),
-        ],
-        Tactic.Siege =>
-        [
-            c => c.Line("M 25,10 L 25,3 L 29,4.6 L 25,6.2", "#1F4E8A", 1.6),
-            c => c.Line("M 25,1.4 C 36,1.4 38,12 25,12", Red, 1.7),
-            c => c.Line("M 25,12 C 12,12 14,1.4 25,1.4", Red, 1.7),
-        ],
-        _ =>
-        [
-            c => c.Line("M 40,4.4 L 43,10 M 43,4.4 L 40,10", "#1F4E8A", 1.6),
-            c => c.Shape("M 8,5.4 L 27,5.4 L 27,2 L 37,7.2 L 27,12.4 L 27,9 L 8,9 Z", Red),
-        ],
-    };
 
     /// <summary>Helmets on, weapons out, forts up, and everyone to its place.</summary>
     IEnumerator Arms(Army army)

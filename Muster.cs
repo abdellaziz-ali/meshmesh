@@ -18,22 +18,33 @@ public partial class World
     /// <summary>A war or a preparation left the stage. True when it played to its end: not after a truce.</summary>
     public event Action<Act, bool>? Ended;
 
-    static bool OfWar(Act act) => act is War;
+    static bool OfWar(Act act) => act is War or Drill;
 
     /// <summary>
-    /// Plans a war. It begins as soon as those who fight are done with what they do now, and other plans of theirs are dropped.
+    /// Plans a war, or a preparation for the massive one. It begins as soon as those who fight are done with what they do now, and other plans of theirs are dropped.
     /// Nothing happens while another war is fought.
     /// </summary>
     /// <param name="island">A short war is fought here, if there is a choice.</param>
     public void Muster(Call call, Edge edge, int? island = null)
     {
-        if (!CanFight || Fighting is not null || call.Kind == Alarm.Prepare) return;
+        if (!CanFight || Fighting is not null ) return;
+        if (call.Kind == Alarm.Prepare)
+        {
+            if (call.Moment is { } moment && Practice(moment, edge) is { } practice) Announce(practice);
+            return;
+        }
         bool massive = call.Kind == Alarm.Massive;
         var row = Spots.Where(s => Living(s).Length > 0).ToList();
         if (!massive && row.Count > 1) row = Front(row, island);
-        var cast = row.SelectMany(s => Living(s).OrderBy(p => p.Index)).ToArray();
-        plans.RemoveAll(p => p.Name == Alarmed || p.Cast.Any(cast.Contains));
-        plans.Add(new Plan(Alarmed, cast, row.Count > 1, () => new War(this, cast, massive, edge)));
+        var (left, right) = Armies(row);
+        Pet[] cast = [.. left.Pets, .. right.Pets];
+        Announce(new Plan(Alarmed, cast, row.Count > 1, () => new War(this, cast, massive, edge)));
+    }
+
+    void Announce(Plan alarm)
+    {
+        plans.RemoveAll(p => p.Name == Alarmed || p.Cast.Any(alarm.Cast.Contains));
+        plans.Add(alarm);
     }
 
     /// <summary>Two neighbours, and not the same two again if others can fight.</summary>

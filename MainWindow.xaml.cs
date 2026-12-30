@@ -271,6 +271,9 @@ public partial class MainWindow : Window
         // The next task fills this.
     }
 
+    /// <summary>A preparation at once, only to look at it: nothing of it is remembered.</summary>
+    public void Rehearse(Moment moment) => world?.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
+
     // ---- The world ----
 
     /// <summary>The middle of the island's top edge.</summary>
@@ -285,6 +288,7 @@ public partial class MainWindow : Window
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
         hub.OnScreen = [.. world.Islands];
         if (Arms) world.ShowArms();
+        world.Pile(state.War?.Shown.Contains(Moment.Supplies) == true);
         Tick();
     }
 
