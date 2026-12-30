@@ -25,6 +25,8 @@ public class SettingsWindow : Window
     readonly Hub hub;
     readonly int screens;
     readonly Action<Blast, string, bool> celebrate;
+    readonly Updater updater;
+    readonly Action install;
     readonly ResourceDictionary styles = Styles();
     readonly StackPanel page = new() { Margin = new Thickness(20, 16, 20, 16) };
     readonly ScrollViewer scroll;
@@ -36,9 +38,11 @@ public class SettingsWindow : Window
     int filter; // the reminders of one island, or 0 for all
     Reminder? draft, editing;
 
-    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate)
+    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate, Updater updater, Action install)
     {
-        (this.hub, this.screens, this.celebrate) = (hub, screens, celebrate);
+        (this.hub, this.screens, this.celebrate, this.updater, this.install) = (hub, screens, celebrate, updater, install);
+        updater.Changed += ShowUpdate;
+        Closed += (_, _) => updater.Changed -= ShowUpdate;
         Title = "إعدادات Attendance Island";
         (Width, Height, MinWidth, MinHeight) = (800, Math.Min(680, SystemParameters.WorkArea.Height), 640, 420);
         (FlowDirection, FontFamily, FontSize, Foreground, Background) = (FlowDirection.RightToLeft, new FontFamily("Segoe UI"), 14, Draw.Paint(Ink), Draw.Paint(Paper));
@@ -451,6 +455,20 @@ public class SettingsWindow : Window
             Note("مقفول إلا لو اخترت «طقس مدينتك الحقيقي» لويدجت. ساعتها اسم المدينة بيتبعت لخدمة open-meteo.com على الإنترنت كل نص ساعة تقريبًا، ومفيش أي حاجة تانية بتتبعت."));
         if (RealSky.Problem is { } problem) ((StackPanel)city.Child).Children.Add(Note(problem, Bad));
         Add(city);
-        Add(Note($"Attendance Island {typeof(App).Assembly.GetName().Version?.ToString(3)}"));
+        updates.Children.Clear();
+        (updates.Parent as Panel)?.Children.Remove(updates);
+        Add(Card(Title("التحديثات"), Row(Switch("تحديث تلقائي", c.AutoUpdate, on => Change(() => hub.Config.AutoUpdate = on, rebuild: false))), updates,
+            Note("مرة كل يوم بيسأل GitHub عن نسخة جديدة وينزّلها، ويركّبها وإنت بعيد عن الجهاز. مفيش أي بيانات بتتبعت عنك، وسجلك وإعداداتك بيفضلوا مكانهم.")));
+        ShowUpdate();
+    }
+
+    readonly StackPanel updates = new();
+
+    void ShowUpdate()
+    {
+        updates.Children.Clear();
+        updates.Children.Add(Row(Label($"النسخة {Updater.Current.ToString(3)}"),
+            updater.Ready is { } tag ? Button($"ركّب {tag.TrimStart('v')} دلوقتي", install, main: true) : Button("شوف فيه تحديث", () => _ = updater.Check(asked: true))));
+        if (updater.Status != "") updates.Children.Add(Note(updater.Status));
     }
 }

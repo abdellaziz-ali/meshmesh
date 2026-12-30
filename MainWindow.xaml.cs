@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     const double Above = 52;
 
     readonly Hub hub;
+    readonly Updater updater;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer rebuild = new() { Interval = TimeSpan.FromMilliseconds(250) };
     World? world;
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
     public MainWindow(Store store)
     {
         hub = new Hub(store);
+        updater = new Updater(hub);
         InitializeComponent();
         PlaceOnScreen();
         MakeIsland();
@@ -72,8 +74,18 @@ public partial class MainWindow : Window
             Celebrate(party.Blast, owed, party.Sound);
             owed = null;
         }
+        updater.Tick();
+        if (updater.Ready is not null && hub.Config.AutoUpdate && idle > TimeSpan.FromMinutes(3) && settings is null && !Celebration.Unwelcome) Install();
         RealSky.Update(hub.Config, hub.Config.Profile.Widgets);
         foreach (var view in world?.Views.ToList() ?? [island]) view.Tick(now);
+    }
+
+    void Install() => _ = updater.Install(App.StepAside);
+
+    public async void UpdateNow()
+    {
+        await updater.Check(asked: true);
+        if (updater.Ready is not null) Install();
     }
 
     public void Celebrate(Blast blast, string text, bool sound) => Celebration.Run(this, blast, text, sound);
@@ -133,7 +145,7 @@ public partial class MainWindow : Window
     {
         if (settings is null)
         {
-            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate);
+            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate, updater, Install);
             settings.Closed += (_, _) => settings = null;
             settings.Show();
         }

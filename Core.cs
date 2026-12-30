@@ -156,6 +156,8 @@ public class State
     public double? Left { get; set; }
     public double? Top { get; set; }
     public List<Session> Sessions { get; set; } = [];
+    /// <summary>The last version that was installed by itself. It is not tried twice.</summary>
+    public string? TriedUpdate { get; set; }
 }
 
 public class Attendance(State state, Settings settings)

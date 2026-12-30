@@ -13,6 +13,7 @@ public partial class App : Application
     void OnStartup(object sender, StartupEventArgs e)
     {
         // Options: --autostart (enable start with Windows), --data <folder> (separate data, used for testing),
+        // --update (install a newer version at once, without waiting for a quiet moment),
         // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
@@ -24,12 +25,23 @@ public partial class App : Application
         if (!first) { Shutdown(); return; }
         var window = new MainWindow(new Store(data));
         window.Show();
+        if (e.Args.Contains("--update")) window.UpdateNow();
         int play = Array.IndexOf(e.Args, "--play");
         if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene))
             window.Dispatcher.BeginInvoke(() => window.PlayScene(scene), System.Windows.Threading.DispatcherPriority.Background);
         int party = Array.IndexOf(e.Args, "--party");
         if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))
             window.Dispatcher.BeginInvoke(() => window.Celebrate(blast, "تجربة!", false), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>Let another copy run while this one is on its way out.</summary>
+    public static void StepAside()
+    {
+        Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Current.MainWindow?.Close();
+        instance?.ReleaseMutex();
+        instance?.Dispose();
+        instance = null;
     }
 
     public static bool Autostart

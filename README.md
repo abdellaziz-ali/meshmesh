@@ -26,7 +26,7 @@ A reminder rings on the island you choose, or on all of them, whatever the islan
 
 Sun, rain, snow, wind, thunder or night around an island, a surprise that changes, or one that follows the time of day. The animals react: umbrellas, scarves, a snowman, a kite, a nightcap. Clicks go through it.
 
-The real weather of a city is off unless you choose it. Then the name you type, and the place found for it, are sent to open-meteo.com about every half hour. Nothing else is sent, and without it the widget never goes online.
+The real weather of a city is off unless you choose it. Then the name you type, and the place found for it, are sent to open-meteo.com about every half hour. Nothing else is sent.
 
 ## Hourly celebration
 
@@ -37,6 +37,14 @@ It waits while you are away or while a full-screen program or presentation is ru
 ## Profiles
 
 A profile keeps the islands, their jobs, looks and animals. Switching never touches the log or the reminders. Exported settings leave out your name, QID, city, log and reminders.
+
+## Updates
+
+Once a day the widget asks GitHub for the latest release of this repository. A newer `AttendanceIsland.exe` is downloaded, compared with the SHA-256 that GitHub gives for it, and installed when nobody has touched the computer for three minutes. If the new version does not start, the old one comes back. The log and choices stay where they are.
+
+Turn it off, or check at once, in the settings under عام. Nothing about you is sent. With updates and the real weather off, the widget never goes online. Version 1.0.0 cannot update itself.
+
+To publish a version: raise `Version` in `AttendanceIsland.csproj`, make the portable build, and attach it as `AttendanceIsland.exe` to a release tagged `v` and that number.
 
 ## Run it without installing
 
@@ -52,4 +60,4 @@ Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once.
+Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once.

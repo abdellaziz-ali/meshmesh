@@ -143,6 +143,24 @@ Check("reminder survives restart", (pray.Text, pray.NextAt), (back.Reminders[0].
 Check("countdown survives restart", new Countdown(T(28, 9), true), back.Timers[2]);
 Check("platform place survives restart", new Platform(400, 90), back.Platforms["S2"]);
 
+// Updates.
+const string Repo = "me/it";
+string Answer(string tag = "v1.2.0", string name = "AttendanceIsland.exe", string url = "https://github.com/me/it/releases/download/v1.2.0/AttendanceIsland.exe", string? digest = null, string pre = "false") => $$"""
+    { "tag_name": "{{tag}}", "draft": false, "prerelease": {{pre}}, "assets": [{ "name": "notes.txt", "size": 5, "browser_download_url": "x" }, { "name": "{{name}}", "size": 100, "digest": "{{digest ?? "sha256:" + new string('a', 64)}}", "browser_download_url": "{{url}}" }] }
+    """;
+bool Offers(string json, string current = "1.1.0.0") => Release.Newer(json, new Version(current), Repo) is not null;
+Check("newer version", true, Offers(Answer()));
+Check("1.10 is newer than 1.9", true, Offers(Answer("v1.10.0"), "1.9.0.0"));
+Check("same version", false, Offers(Answer(), "1.2.0.0"));
+Check("short number is the same version", false, Offers(Answer("v1.2"), "1.2.0.0"));
+Check("older version", false, Offers(Answer("v1.0.0")));
+Check("preview is ignored", false, Offers(Answer(pre: "true")));
+Check("release without the program", false, Offers(Answer(name: "other.exe")));
+Check("no checksum, no update", false, Offers(Answer(digest: "")));
+Check("another place is refused", false, Offers(Answer(url: "https://example.com/AttendanceIsland.exe")));
+Check("another repository is refused", false, Offers(Answer(url: "https://github.com/you/it/releases/download/v1.2.0/AttendanceIsland.exe")));
+Check("odd version name", false, Offers(Answer("latest")));
+
 // Moving from version 1.0.
 string Old(string screens) => """
     { "ActiveStart": "2026-12-29T08:02:09+03:00", "ShowPet": true, "Screens": "MODE", "Names": ["لولو", " ", "بندق"], "Animals": ["Cat", "Mouse", "Panda"],

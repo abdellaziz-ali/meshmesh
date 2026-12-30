@@ -85,6 +85,8 @@ public class Config
     public bool ShowPets { get; set; } = true;
     public Party Party { get; set; } = new();
     public Quiet Quiet { get; set; } = new();
+    /// <summary>Look for new versions once a day and install them while nobody is at the computer.</summary>
+    public bool AutoUpdate { get; set; } = true;
     /// <summary>For the real weather only. Never exported.</summary>
     public string City { get; set; } = "";
 
