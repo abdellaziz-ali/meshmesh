@@ -384,6 +384,24 @@ Check("a held back massive war blocks the next one's preparations", null, war.Du
 war.Fought(true, T(28, 11, 50));
 Check("which come after it", new Call(Alarm.Prepare, Moment.Council), war.Due(T(28, 11, 51)));
 
+(war, day, _) = Wars();
+war.Fought(false, T(28, 9)); war.Over(T(28, 9, 1));
+Check("an overdue preparation leaves a minute after a war", ((Call?)null, new Call(Alarm.Prepare, Moment.Council)), (war.Due(T(28, 9, 1).AddSeconds(59)), war.Due(T(28, 9, 2))));
+
+(war, day, _) = Wars();
+war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
+Check("the next war is after the rest, before and after its place", ((DateTime?)T(28, 13, 11), (DateTime?)T(28, 13, 11)), (war.Next(T(28, 12, 55)), war.Next(T(28, 13, 5))));
+Check("which is when it comes", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 11).AddSeconds(-1)), war.Due(T(28, 13, 11))!.Kind));
+Check("after the rest a waiting war is now", T(28, 13, 30), war.Next(T(28, 13, 30)));
+war.Finished(new Session(T(28, 8), T(28, 13)), T(28, 13));
+Check("a called war does not rest", (T(28, 13), Alarm.Massive), (war.Next(T(28, 13))!.Value, war.Due(T(28, 13))!.Kind));
+war.Cut(T(28, 13));
+Check("only when it was cut", (T(28, 13, 2), (Call?)null), (war.Next(T(28, 13, 1))!.Value, war.Due(T(28, 13, 1))));
+var late = new Campaign(new State(), () => new WarChoices(), () => 8);
+late.Seen(T(28, 22)); // places at 23, 1, 3 and 5
+late.Fought(true, T(29, 3));
+Check("a place after the war day has ended never comes", null, late.Next(T(29, 3, 30)));
+
 foreach (var (name, json) in new[] {
     ("no list of shown", """{ "War": { "Began": "2026-12-28T08:00:00", "Shown": null } }"""),
     ("no results", """{ "War": { "Began": "2026-12-28T08:00:00", "Edge": null } }"""),

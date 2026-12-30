@@ -61,7 +61,7 @@ public record Call(Alarm Kind, Moment? Moment = null);
 /// <summary>When the animals go to war or prepare for one, and what is remembered of it.</summary>
 public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
 {
-    static readonly TimeSpan Rest = TimeSpan.FromMinutes(20), Retry = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan Rest = TimeSpan.FromMinutes(20), Retry = TimeSpan.FromMinutes(2), Breath = TimeSpan.FromMinutes(1);
 
     DateTime? cut;
 
@@ -106,8 +106,8 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
         var waiting = places.Where(p => p.At <= now && !p.Spent).ToList();
         bool massive = waiting.Any(p => p.Massive);
         if (waiting.Count > 0 && !(now < war.Last + Rest)) return new Call(massive ? Alarm.Massive : Alarm.Short);
-        // A massive war that is held back still needs what was prepared for it.
-        return !massive && Preparation(war, places, now) is { } moment ? new Call(Alarm.Prepare, moment) : null;
+        // A massive war that is held back still needs what was prepared for it. Nothing is prepared on the heels of a war.
+        return !massive && !(now < war.Last + Breath) && Preparation(war, places, now) is { } moment ? new Call(Alarm.Prepare, moment) : null;
     }
 
     // Five moments, evenly spread between the massive war before (or the start of the day) and the next one.
@@ -127,14 +127,20 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
     /// <summary>Supplies lie ready for the coming massive war.</summary>
     public bool Stocked(DateTime now) => Today(now)?.Shown.Contains(Moment.Supplies) == true;
 
-    /// <summary>The next war, for the settings page. Now when one is waiting; null when there is none.</summary>
+    /// <summary>The next war, for the settings page: when Due will first ask for it. Null when there is none.</summary>
     public DateTime? Next(DateTime now)
     {
         if (!choices().On || Today(now) is not { } war) return null;
-        if (war.Called) return now;
-        foreach (var place in Places(war))
-            if (!place.Spent) return place.At > now ? place.At : now;
-        return null;
+        var at = Later(now, cut + Retry);
+        if (!war.Called)
+        {
+            var left = Places(war).Where(p => !p.Spent).ToList();
+            if (left.Count == 0) return null;
+            at = Later(Later(at, left[0].At), war.Last + Rest);
+        }
+        return DayOf(at) == DayOf(now) ? at : null;
+
+        static DateTime Later(DateTime one, DateTime? other) => other > one ? other.Value : one;
     }
 
     /// <summary>A copy of today's results with what this moment decides.</summary>
