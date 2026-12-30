@@ -13,7 +13,7 @@ public record Arm(Action<Canvas> Weapon, Action<Canvas> Shot, double ShotWide, d
 /// <summary>The flag of an army on a high pole. It waves by itself, away from the island if the screen has room there.</summary>
 public class Banner : Actor
 {
-    const double Pole = 132, Long = 74, High = 46;
+    const double Pole = 160, Long = 74, High = 46;
     readonly Side side;
     readonly Path cloth;
     readonly Canvas mark = new();

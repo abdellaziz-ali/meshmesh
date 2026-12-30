@@ -75,7 +75,7 @@ public partial class War
     {
         foreach (var army in new[] { one, two })
         {
-            banners[army] = [.. Camps(army).Select(c => Enter(new Banner(army.Side), -army.Way * (c.Key.Reach + 8), -200, c.Key))];
+            banners[army] = [.. Camps(army).Select(c => Enter(new Banner(army.Side), -army.Way * (c.Key.Reach + 8), -230, c.Key))];
             foreach (var flag in banners[army]) Also(Rise(flag));
             foreach (var s in army.All) if (s.Animal is null && s.Body.Y < 0) Also(Rise(s.Body)); // there was no council
         }
@@ -111,14 +111,24 @@ public partial class War
 
         IEnumerator Title(Spot at)
         {
-            var sign = Enter(new Sign(words), at: at);
+            // Near the top of the screen there is room for the title or for the score, not for both.
+            bool low = at.Headroom < 160;
+            double most = low ? 1.3 : 1.7;
+            var sign = Enter(new Sign(words, 260), at: at);
             for (double t = 0; t < 2.4; t += dt)
             {
-                sign.Size = 1.7 * Math.Min(1, 0.3 + t * 3);
-                sign.Y = Math.Min(130, at.Headroom - sign.H * 1.7 - 1);
+                sign.Size = most * Math.Min(1, 0.3 + t * 3);
+                sign.Y = Math.Min(130, at.Headroom - sign.H * most - 1);
+                Fade(low ? 0 : 1);
                 yield return null;
             }
+            Fade(1);
             Exit(sign);
+
+            void Fade(double seen)
+            {
+                foreach (var score in scores.Values.SelectMany(s => s).Where(s => s.At == at)) score.Art.Opacity = seen;
+            }
         }
     }
 
@@ -161,6 +171,7 @@ public partial class War
         plotting = 2;
         yield return Both(Shout(one, "الخطة: " + plans[one.Tactic]), Shout(two, "الخطة: " + plans[two.Tactic]));
         yield return Both(Follow(one, two), Follow(two, one));
+        foreach (var army in new[] { one, two }) Also(Wave(army));
         yield return Both(Both(Rest(one, two), Rest(one, two)), Both(Rest(two, one), Rest(two, one)));
 
         IEnumerator Follow(Army own, Army enemy)
@@ -196,6 +207,7 @@ public partial class War
             while (clock < start + 48 && own.All.Any(s => s.Turns == 0))
             {
                 if (own.All.FirstOrDefault(s => s.Turns == 0 && Ready(s)) is { } next) yield return Attack(next, own, enemy);
+                else if (!Weak && Next(own) is { } again) yield return Attack(again, own, enemy); // no pause while the last ones get ready
                 else yield return null;
             }
         }
@@ -211,10 +223,7 @@ public partial class War
         finale = true;
         fighting = 4;
         foreach (var (own, enemy) in new[] { (one, two), (two, one) })
-        {
             for (int i = 0; i < 2; i++) Also(Barrage(own, enemy));
-            Also(Wave(own));
-        }
         yield return Judge(one, two, 28);
     }
 
@@ -343,8 +352,8 @@ public partial class War
     /// <summary>Hearts fly between the armies, and whoever gets one jumps for joy.</summary>
     IEnumerator MakeUp(Army winners, Army losers)
     {
-        Also(Talk(losers.General.Body, Pick("مبروك يا أبطال", "المرة الجاية علينا"), 1.8));
-        Also(Talk(winners.General.Body, Pick("حبايب!", "لعبتوا حلو!"), 1.8));
+        Also(Talk(losers.General.Body, Pick("مبروك يا أبطال", "المرة الجاية علينا"), 1.2));
+        Also(After(1.2, Talk(winners.General.Body, Pick("حبايب!", "لعبتوا حلو!"), 1.2))); // on one island they stand close together
         const int count = 8;
         int busy = count;
         for (int i = 0; i < count; i++)
