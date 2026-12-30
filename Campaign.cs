@@ -44,7 +44,7 @@ public class WarDay
     public DateTime? Handled { get; set; }
     /// <summary>A massive war was fought before its time: the massive places up to here are spent.</summary>
     public DateTime? Early { get; set; }
-    /// <summary>When the latest war was.</summary>
+    /// <summary>When the battle of the latest war began, and from its end on, when the war ended.</summary>
     public DateTime? Last { get; set; }
     /// <summary>How many massive wars were fought.</summary>
     public int Grands { get; set; }
@@ -68,6 +68,9 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
     // A war day runs from 4 in the morning.
     static DateTime DayOf(DateTime t) => t.AddHours(-4).Date;
 
+    // False too when the clock was set back to before it.
+    static bool Within(DateTime? from, TimeSpan time, DateTime now) => now >= from && now < from + time;
+
     WarDay? Today(DateTime now) => state.War is { } war && DayOf(war.Began) == DayOf(now) ? war : null;
 
     /// <summary>The user is at the computer. Begins a new war day; true when the state changed.</summary>
@@ -79,7 +82,8 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
     }
 
     // The times of the day's wars, each in the middle of an equal part of the working hours. A place is massive
-    // only while fewer massive wars were fought than asked for, so changed choices never repeat one.
+    // only while fewer massive wars were fought than asked for, so changed choices never repeat one. The first massive
+    // war of a day is never lost: its place is spent only by a massive war.
     List<(DateTime At, bool Massive, bool Spent)> Places(WarDay war)
     {
         var chosen = choices();
@@ -92,7 +96,7 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
         return Enumerable.Range(0, n).Select(k =>
         {
             var at = war.Began.AddSeconds(Math.Round(length * (k + 0.5) / n));
-            bool big = massive.Contains(k), spent = at <= war.Handled || big && at <= war.Early;
+            bool big = massive.Contains(k), spent = big && war.Grands == 0 ? false : at <= war.Handled || big && at <= war.Early;
             return (at, big && (spent || war.Grands < m), spent);
         }).ToList();
     }
@@ -100,19 +104,20 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
     /// <summary>What should happen now. Asks only, changes nothing.</summary>
     public Call? Due(DateTime now)
     {
-        if (!choices().On || Today(now) is not { } war || now < cut + Retry) return null;
+        if (!choices().On || Today(now) is not { } war || Within(cut, Retry, now)) return null;
         if (war.Called) return new Call(Alarm.Massive);
         var places = Places(war);
         var waiting = places.Where(p => p.At <= now && !p.Spent).ToList();
         bool massive = waiting.Any(p => p.Massive);
-        if (waiting.Count > 0 && !(now < war.Last + Rest)) return new Call(massive ? Alarm.Massive : Alarm.Short);
+        if (waiting.Count > 0 && !Within(war.Last, Rest, now)) return new Call(massive ? Alarm.Massive : Alarm.Short);
         // A massive war that is held back still needs what was prepared for it. Nothing is prepared on the heels of a war.
-        return !massive && !(now < war.Last + Breath) && Preparation(war, places, now) is { } moment ? new Call(Alarm.Prepare, moment) : null;
+        return !massive && !Within(war.Last, Breath, now) && Preparation(war, places, now) is { } moment ? new Call(Alarm.Prepare, moment) : null;
     }
 
     // Five moments, evenly spread between the massive war before (or the start of the day) and the next one.
     static Moment? Preparation(WarDay war, List<(DateTime At, bool Massive, bool Spent)> places, DateTime now)
     {
+        if (now < war.Began) return null; // the clock was set back
         var from = war.Began;
         foreach (var place in places.Where(p => p.Massive))
         {
@@ -131,16 +136,16 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
     public DateTime? Next(DateTime now)
     {
         if (!choices().On || Today(now) is not { } war) return null;
-        var at = Later(now, cut + Retry);
+        var at = now;
         if (!war.Called)
         {
             var left = Places(war).Where(p => !p.Spent).ToList();
             if (left.Count == 0) return null;
-            at = Later(Later(at, left[0].At), war.Last + Rest);
+            if (left[0].At > at) at = left[0].At;
+            if (Within(war.Last, Rest, at)) at = war.Last!.Value + Rest;
         }
+        if (Within(cut, Retry, at)) at = cut!.Value + Retry;
         return DayOf(at) == DayOf(now) ? at : null;
-
-        static DateTime Later(DateTime one, DateTime? other) => other > one ? other.Value : one;
     }
 
     /// <summary>A copy of today's results with what this moment decides.</summary>
@@ -183,7 +188,7 @@ public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)
         (war.Grands, war.Called, war.Shown, war.Edge) = (war.Grands + 1, false, [], new Edge());
     }
 
-    /// <summary>The war ended.</summary>
+    /// <summary>A war ended. For one that was started by hand this is all that counts, from its battle on.</summary>
     public void Over(DateTime now)
     {
         if (state.War is { } war) war.Last = now;
