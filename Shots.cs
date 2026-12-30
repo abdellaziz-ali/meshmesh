@@ -20,12 +20,15 @@ public partial class War
         from.Busy = true;
         from.Body.Walks++; // it stops strolling
         from.Body.Face = own.Way;
+        while (Crowded(from)) yield return null;
         if (own.Scared) yield return Recover(from, own);
         else if (own.Peels.Any(p => p.At == from.Body.At)) yield return Slip(from, own);
         else
         {
             from.Turns++;
+            flying += Load(from);
             yield return Use(from, own, enemy);
+            flying -= Load(from);
         }
         if (clock >= from.DazedUntil) Rearm(from); else Also(Sober(from));
         from.Busy = false;
@@ -48,7 +51,7 @@ public partial class War
 
     IEnumerator Use(Soldier from, Army own, Army enemy)
     {
-        var who = Anyone(enemy);
+        var who = Anyone(enemy, from);
         var at = own.Besieging && enemy.Fort is { } fort ? new Mark(fort, null) : new Mark(who.Body, who);
         bool third = from.Turns % 3 == 0;
         if (from.Animal is null) return Shoot(from, own, enemy, at, hay, Arc(from, at, 1500, 60, 360));
@@ -74,11 +77,13 @@ public partial class War
 
     // ---- Aiming ----
 
-    /// <summary>Somebody of this army who stands on its own ground, if there is one.</summary>
-    static Soldier Anyone(Army army)
+    /// <summary>Somebody of this army who stands on its own ground, if there is one. Only the two nearest islands: shots do not cross every screen.</summary>
+    static Soldier Anyone(Army army, Soldier from)
     {
-        var there = army.All.Where(s => !s.Away && !s.Body.Free).ToArray();
-        return Pick(there.Length > 0 ? there : [.. army.All]);
+        var near = army.All.Select(s => s.Ground).Distinct().OrderBy(g => Math.Abs(g.Offset - from.Ground.Offset)).Take(2).ToArray();
+        var all = army.All.Where(s => near.Contains(s.Ground)).ToArray();
+        var there = all.Where(s => !s.Away && !s.Body.Free).ToArray();
+        return Pick(there.Length > 0 ? there : all);
     }
 
     /// <summary>A fort covers the soldiers behind it, but not itself.</summary>
@@ -112,6 +117,7 @@ public partial class War
         double way = Math.Sign(world.Row(at.Body) - world.Row(from.Body));
         var shot = Enter(new Actor(arm.ShotWide, arm.ShotTall, 16, arm.Shot) { Free = true, Floating = true }, from.Body.X + way * 26, from.Body.Y + 19, from.Body.At);
         shot.Face = way;
+        if (massive) shot.Size = 1.5;
         return shot;
     }
 
@@ -153,6 +159,7 @@ public partial class War
     void Land(Army enemy, Mark at, int hearts = 1, Func<Soldier, IEnumerator>? then = null)
     {
         if (Over) return;
+        if (massive) Also(Bang(at.Body));
         if (at.Who is null) { Batter(enemy, at.Body); return; }
         if (at.Body.Free || at.Who.Away) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
         Hurt(enemy, hearts);
@@ -232,7 +239,7 @@ public partial class War
         {
             yield return Wait(i * 0.12);
             var shot = Launch(from, arm, at);
-            shot.Size = 0.85;
+            shot.Size *= 0.85;
             if (i == 0 && !good && !back && !eats) Also(Dodge(at, shot, miss));
             bool there = i == lucky;
             double beside = there && (good || back || eats) ? 0 : shot.Face * (i - (count - 1) / 2.0 + (good || back || eats ? 0 : 2.4)) * 19;
@@ -437,7 +444,7 @@ public partial class War
         Rearm(from);
         yield return Shake(from.Body, 0.3, 10, 25);
         Say(from.Body, "اتفضلوا موز", Amber);
-        var target = Anyone(enemy);
+        var target = Anyone(enemy, from);
         double seconds = Time(from.Body, target.Body, 1700, 0.6, 1.2);
         int busy = 2;
         for (int i = 0; i < 2; i++) Also(One(i));
@@ -482,12 +489,14 @@ public partial class War
         bool good = Hits(own, enemy, at);
         var fly = Arc(from, at, 1900, 22, 0, 0.4, 0.9);
         double way = own.Way, next = 0, wet = 0;
+        // Never more than a few drops in the air when many shoot: bigger ones, further apart.
+        double pace = massive ? Math.Max(0.08, Time(from.Body, at.Body, 1900, 0.4, 0.9) / (JetLoad - 1)) : 0.08;
         bool arrived = false;
         var miss = new Miss();
         for (double t = 0; t < 1 || !arrived; t += dt)
         {
             from.Body.Angle = -way * 5 + Math.Sin(t * 40) * 2;
-            if (t < 1 && (next -= dt) < 0) { next = 0.08; Also(Drop(t == 0)); }
+            if (t < 1 && (next -= dt) < 0) { next = pace; Also(Drop(t == 0)); }
             Push();
             yield return null;
         }
