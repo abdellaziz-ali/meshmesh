@@ -27,7 +27,7 @@ public partial class World
     /// <param name="island">A short war is fought here, if there is a choice.</param>
     public void Muster(Call call, Edge edge, int? island = null)
     {
-        if (!CanFight || Fighting is not null ) return;
+        if (!CanFight || Fighting is not null) return;
         if (call.Kind == Alarm.Prepare)
         {
             if (call.Moment is { } moment && Practice(moment, edge) is { } practice) Announce(practice);

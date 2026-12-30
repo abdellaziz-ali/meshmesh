@@ -149,19 +149,6 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
 
     static double LengthOf(Camp camp, double first, double step) => first + step * Math.Max(0, camp.Others.Length - 1);
 
-    /// <summary>What must be read is a sign: small letters may be dropped when many things fly.</summary>
-    IEnumerator Talk(Actor who, string text, double seconds = 1.7)
-    {
-        var sign = Enter(new Sign(text), at: who.At);
-        for (double t = 0; t < seconds; t += dt)
-        {
-            (sign.At, sign.X) = (who.At, who.X);
-            sign.Y = Math.Min(who.Y + who.Tall + 10, who.At.Headroom - sign.H - 1);
-            yield return null;
-        }
-        Exit(sign);
-    }
-
     void Helmets()
     {
         foreach (var x in camps.SelectMany(c => c.All).OfType<Animal>()) x.Dress(Draw.Helmet);

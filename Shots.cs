@@ -27,10 +27,17 @@ public partial class War
             from.Turns++;
             yield return Use(from, own, enemy);
         }
-        Rearm(from);
+        if (clock >= from.DazedUntil) Rearm(from); else Also(Sober(from));
         from.Busy = false;
         // Whoever was pushed away strolls back.
         if (!Over && from.Animal is not null && !from.Body.Free && clock >= from.DazedUntil && Math.Abs(from.Body.X - from.Place) > 4) Also(Stroll(from, own));
+    }
+
+    /// <summary>The weapon comes back when the head is clear.</summary>
+    IEnumerator Sober(Soldier s)
+    {
+        while (clock < s.DazedUntil) yield return null;
+        Rearm(s);
     }
 
     IEnumerator Stroll(Soldier s, Army own)
@@ -51,7 +58,7 @@ public partial class War
             Species.Cat => Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 90, 720), hit: Tangle),
             Species.Dog => Boomerang(from, own, enemy, at, arm),
             Species.Squirrel => Scatter(from, own, enemy, at, arm, 3, 60),
-            Species.Mouse => Shoot(from, own, enemy, at, arm, Arc(from, at, 1000, 60, 200, 0.9, 1.8), hearts: 2, kick: Recoil),
+            Species.Mouse => Shoot(from, own, enemy, at, arm, Arc(from, at, 1000, 60, 200, 0.9, 1.8), hearts: 2, kick: s => Recoil(s, own)),
             Species.Rabbit => Shoot(from, own, enemy, at, arm, (shot, row, y) => Dive(shot, from, row, y)),
             Species.Fox when third => Smoke(from, own),
             Species.Panda => Shoot(from, own, enemy, at, arm, Arc(from, at, 2800, 0, 0, 0.28, 0.75), thrown: true),
@@ -147,7 +154,7 @@ public partial class War
     {
         if (Over) return;
         if (at.Who is null) { Batter(enemy, at.Body); return; }
-        if (at.Body.Free) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
+        if (at.Body.Free || at.Who.Away) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
         Hurt(enemy, hearts);
         Also(Ouch(at.Who));
         if (then is not null) Also(then(at.Who));
@@ -268,8 +275,7 @@ public partial class War
         if (s.Animal is not null)
         {
             s.Animal.Hold(Draw.Tangle);
-            yield return Wait(2);
-            Rearm(s);
+            yield return Sober(s);
             yield break;
         }
         var yarn = Enter(new Actor(40, 28, 11, Draw.Tangle) { Floating = true }, s.Body.X, 4, s.Body.At);
@@ -277,21 +283,23 @@ public partial class War
         Exit(yarn);
     }
 
-    /// <summary>The cannon throws its mouse back, and there it sits for a moment.</summary>
-    IEnumerator Recoil(Soldier s)
+    /// <summary>The cannon throws its mouse back. There it sits for a moment, and then it strolls to its place again.</summary>
+    IEnumerator Recoil(Soldier s, Army own)
     {
         var body = s.Body;
         double way = -body.Face;
         Skip(s, 1.5);
         Say(body, "بووم!", Amber);
         for (int i = 0; i < 6; i++) Dot(body.X - way * 26, 20, -way * R(5, 40), R(0, 25), R(6, 11), Pick("#F1EFE8", "#D3D1C7"), R(0.4, 0.7), at: body.At);
-        for (double t = 0; t < 1.5; t += dt)
+        for (double t = 0; t < 0.9; t += dt)
         {
             if (t < 0.25) body.X = Math.Clamp(body.X + way * 80 * dt, -body.At.Reach, body.At.Reach);
             if (!body.InAir) body.Angle = way * 24;
             yield return null;
         }
         body.Angle = 0;
+        // Still inside the skipped time: a mouse alone shoots again right after it, and would drift away shot by shot.
+        if (!Over && !body.Free && Math.Abs(body.X - s.Place) > 4) yield return Stroll(s, own);
     }
 
     /// <summary>Out and back to the paw. It has a second chance on the way back.</summary>
@@ -399,7 +407,7 @@ public partial class War
         yield return Shake(lion, 0.4, 5, 20);
         Also(Grow(lion, 1, 1.18, 0.2));
         lion.Puff = 1.25;
-        Emit(Letters("زئيييير!", 20, Amber), lion.X - 34, lion.Tall + 20, 0, 5, 1.6, 0, lion.At);
+        Also(Talk(lion, "زئيييير!", 1.6));
         enemy.Scared = true;
         foreach (var s in enemy.All)
         {
@@ -489,7 +497,7 @@ public partial class War
 
         void Push()
         {
-            if (!good || !arrived || wet >= 15 || at.Who?.Animal is null || at.Body.Free) return;
+            if (!good || !arrived || wet >= 15 || at.Who is not { Animal: not null, Away: false } || at.Body.Free) return;
             double step = Math.Min(15 - wet, 22 * dt);
             wet += step;
             at.Body.X = Math.Clamp(at.Body.X + way * step, -at.Body.At.Reach, at.Body.At.Reach);
