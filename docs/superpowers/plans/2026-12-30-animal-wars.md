@@ -166,8 +166,8 @@ Check("cutting the armies", (1, 1, 2, 3), (Campaign.CutAt([2]), Campaign.CutAt([
 Check("odds", (65, 90, 0), (Campaign.Odds(false, false, false, false), Campaign.Odds(true, true, false, false), Campaign.Odds(true, true, false, true)));
 var spies = Enumerable.Range(0, 200).Select(i => war.Prepare(Moment.Spying, new Random(i))).ToList();
 Check("some spies are caught", true, spies.Any(e => e.Spy == e.First) && spies.Any(e => e.Spy != e.First));
-var odd = Config.Import("""{ "Profiles": [], "War": { "PerDay": 99, "Massive": 0 } }""")!.War;
-Check("odd war choices are repaired", (12, 1), (odd.PerDay, odd.Massive));
+var strange = Config.Import("""{ "Profiles": [], "War": { "PerDay": 99, "Massive": 0 } }""")!.War;
+Check("odd war choices are repaired", (12, 1), (strange.PerDay, strange.Massive));
 Check("an old file gets the default", (true, 4, 1), Config.Import("""{ "Profiles": [], "War": null }""")!.War is var o ? (o.On, o.PerDay, o.Massive) : default);
 ```
 
