@@ -109,7 +109,8 @@ public class Spot
     /// <summary>Least room above a platform, so that an animal, its hat and its name always fit.</summary>
     public const double MinHeadroom = 84;
     /// <summary>A giraffe needs more.</summary>
-    public static double HeadroomFor(WidgetConfig w) => w.Pets.Any(p => p.Species == Species.Giraffe) ? 104 : MinHeadroom;
+    public static double HeadroomFor(WidgetConfig w) => w.Pets.Any(p => p.Species == Species.Giraffe) ? 104
+        : Animal.Solid && w.Pets.Any(p => Model.Has(p.Species)) ? 101 : MinHeadroom;
 
     public readonly string Name;
     public readonly Rect Area;
@@ -256,6 +257,7 @@ public partial class World
     public World(Window owner, Config config, State state, IslandView main, Point island, Func<WidgetConfig, IslandView> others, Action save, Action? traded = null)
     {
         (this.config, this.traded) = (config, traded);
+        Animal.Solid = config.Solid;
         var screens = Screens.All();
         int home = Screens.Nearest(screens, island);
         var widgets = config.For(screens.Count);

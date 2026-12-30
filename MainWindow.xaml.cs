@@ -200,6 +200,7 @@ public partial class MainWindow : Window
     /// <summary>Leave the animals enough sky: at the very top of the screen their jumps would be cut off.</summary>
     void KeepHeadroom()
     {
+        Animal.Solid = hub.Config.Solid;
         if (!hub.Config.ShowPets && island.Config.Sky == SkyMode.Off) return;
         var screens = Screens.All();
         var area = screens[Screens.Nearest(screens, IslandTop)].Area;

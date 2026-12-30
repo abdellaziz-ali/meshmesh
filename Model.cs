@@ -130,12 +130,37 @@ public class Model
     public readonly Viewport3D View;
     double turned = 40;
 
-    public Model(Species kind, double size)
+    public static bool Has(Species s) => s is Species.Cat or Species.Panda or Species.Lion;
+    public static double Tall(Species s) => s switch { Species.Lion => 66, Species.Panda => 57, _ => 60 };
+    public const double Size = 72;
+    /// <summary>1 is normal. For a roar.</summary>
+    public double Puff { set => mane.ScaleX = mane.ScaleY = value; }
+    readonly ScaleTransform3D mane = new(1, 1, 1, 0, 1.27, 0);
+    // So that two of a kind do not breathe and blink together.
+    readonly double phase = Random.Shared.NextDouble() * 50;
+
+    // The same coats as the flat cats: stripes, fur, light parts, outline, eyes.
+    static readonly (string Dark, string Fur, string Light, string Line, string Iris)[] CatCoats =
+    [
+        ("#D0701C", "#FFAF45", "#FFF6E8", "#6B3410", "#3FA35B"),
+        ("#6A7486", "#A9B2C2", "#F7F9FC", "#39404D", "#E3A62F"),
+        ("#96683C", "#D3A778", "#FFF2DE", "#4E341A", "#58B26A"),
+        ("#D2C5B6", "#FAF5EE", "#FFFFFF", "#766B60", "#4E9BD6"),
+    ];
+    readonly (string Dark, string Fur, string Light, string Line, string Iris) coat;
+
+    public Model(Species kind, int variant, double size = Size)
     {
         this.kind = kind;
         parts = made.TryGetValue(kind, out var p) ? p : made[kind] = Shape(kind);
-        var fur = Fur(kind);
-        string line = kind switch { Species.Panda => "#1E1E26", Species.Lion => "#5E300C", _ => "#6B3410" };
+        coat = kind switch
+        {
+            Species.Panda => ("#34343E", "#FFFFFF", "#FFFFFF", "#1E1E26", "#15151B"),
+            Species.Lion => ("#A8601C", "#F9C35C", "#FFF1D6", "#5E300C", "#B8651A"),
+            _ => CatCoats[variant % CatCoats.Length],
+        };
+        var fur = Strip(coat.Dark, coat.Fur, coat.Light);
+        string line = coat.Line;
 
         Skin(body, parts.Body, fur, line);
         for (int i = 0; i < 4; i++)
@@ -148,7 +173,12 @@ public class Model
         }
         Skin(tail, parts.Tail, fur, line);
         tail.Transform = new Transform3DGroup { Children = { new RotateTransform3D(curl, 0, 0.7, -0.9), new RotateTransform3D(wag, 0, 0.7, -0.9) } };
-        if (parts.Mane is { } mane) Skin(head, mane, Strip("#8A3E14", "#B9601F", "#D98430"), line);
+        if (parts.Mane is { } hair)
+        {
+            var around = new Model3DGroup { Transform = mane };
+            Skin(around, hair, Strip("#8A3E14", "#B9601F", "#D98430"), line);
+            head.Children.Add(around);
+        }
         Skin(head, parts.Head, fur, line);
         Face();
         Clothes();
@@ -198,6 +228,7 @@ public class Model
     /// <summary>One frame. It turns round through the front when it changes direction, so its face is never lost.</summary>
     public void Pose(double clock, double face, bool moving, bool air, bool asleep, double dt, double? look = null)
     {
+        clock += phase;
         double want = look ?? face * (moving ? 50 : 32);
         turned += (want - turned) * Math.Min(1, dt * 9);
         yaw.Angle = turned;
@@ -216,13 +247,6 @@ public class Model
     }
 
     // ---- Colours ----
-
-    static Material Fur(Species s) => s switch
-    {
-        Species.Panda => Strip("#34343E", "#FFFFFF", "#FFFFFF"),
-        Species.Lion => Strip("#A8601C", "#F9C35C", "#FFF1D6"),
-        _ => Strip("#D0701C", "#FFAF45", "#FFF6E8"),
-    };
 
     /// <summary>Three colours side by side, with a narrow soft step between them.</summary>
     static Material Strip(string dark, string fur, string light)
@@ -293,7 +317,7 @@ public class Model
                 double ear = Sculpt.Ball(V(x, p.Y, p.Z), 0.44, 1.75, 0, 0.19, 0.19, 0.12), skull = Skull(p);
                 if (p.Y > 1.5 && ear - skull < 0.08) return Math.Clamp(0.25 + (ear - skull) * 6, 0, 0.5);
                 double a = 0.45, dx = x - 0.255, dy = p.Y - 1.32, u = dx * Math.Cos(a) + dy * Math.Sin(a), w = -dx * Math.Sin(a) + dy * Math.Cos(a);
-                return p.Z < 0.1 ? 0.5 : 0.25 + 0.9 * (Math.Sqrt(u * u / 0.031 + w * w / 0.05) - 1);
+                return p.Z < 0.1 ? 0.5 : 0.25 + 0.9 * (Math.Sqrt(u * u / 0.043 + w * w / 0.066) - 1);
             }
             double light = p.Z < 0.2 ? 0.5 : 0.75 - 1.1 * (Math.Sqrt(p.X * p.X / 0.115 + Math.Pow(p.Y - 1.03, 2) / 0.05) - 1);
             if (!cat) return Math.Clamp(light, 0.5, 1);
@@ -422,17 +446,17 @@ public class Model
     void Face()
     {
         bool cat = kind == Species.Cat, panda = kind == Species.Panda;
-        Material ink = Flat(panda ? "#15151B" : Ink), white = Flat("#FFFFFF"), light = Flat(panda ? "#FFFFFF" : Ink), blush = Flat("#F9A0A4"), iris = Plain(cat ? "#3FA35B" : panda ? "#7A4E33" : "#B8651A", true);
+        Material ink = Flat(panda ? "#15151B" : Ink), white = Flat("#FFFFFF"), light = Flat(panda ? "#FFFFFF" : Ink), blush = Flat("#F9A0A4"), iris = Plain(coat.Iris, true);
         foreach (int s in new[] { -1, 1 })
         {
             double x = s * 0.255, y = 1.34;
             // Big eyes: a dark rim, the colour, the pupil, and two lights.
-            if (panda) Patch(open, white, x, y, 0.132, 0.158, 0.014, 0.014);
-            Patch(open, ink, x, y, panda ? 0.114 : 0.132, panda ? 0.14 : 0.17, 0.022, 0.014);
+            if (panda) Patch(open, white, x, y, 0.122, 0.145, 0.014, 0.014);
+            Patch(open, ink, x, y, panda ? 0.088 : 0.132, panda ? 0.11 : 0.17, 0.022, 0.014);
             if (!panda) Patch(open, iris, x, y - 0.03, 0.1, 0.118, 0.032, 0.014);
             if (!panda) Patch(open, ink, x, y - 0.005, 0.062, 0.095, 0.042, 0.014);
-            Patch(open, white, x + 0.035, y + 0.062, 0.048, 0.055, 0.055, 0.01);
-            Patch(open, white, x - 0.035, y - 0.065, 0.02, 0.022, 0.055, 0.01);
+            Patch(open, white, x + 0.035, y + 0.062, panda ? 0.036 : 0.048, panda ? 0.042 : 0.055, 0.055, 0.01);
+            if (!panda) Patch(open, white, x - 0.035, y - 0.065, 0.02, 0.022, 0.055, 0.01);
             Vector3D Arc(double a, double up) => V(x + Math.Cos(a) * 0.115, y - (up > 0 ? 0.04 : 0) + Math.Sin(a) * 0.1 * up, 0);
             Stroke(happy, light, 0.026, true, [.. Enumerable.Range(0, 7).Select(i => Arc(Math.PI * i / 6, 1))]);
             Stroke(closed, light, 0.024, true, [.. Enumerable.Range(0, 7).Select(i => Arc(Math.PI * i / 6, -0.7))]);

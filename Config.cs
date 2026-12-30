@@ -85,6 +85,8 @@ public class Config
     public List<Profile> Profiles { get; set; } = [new()];
     public int Active { get; set; }
     public bool ShowPets { get; set; } = true;
+    /// <summary>Animals that have a 3D body are shown with it.</summary>
+    public bool Solid { get; set; } = true;
     /// <summary>The animals trade places by themselves now and then.</summary>
     public bool Trades { get; set; } = true;
     public Party Party { get; set; } = new();

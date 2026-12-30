@@ -84,6 +84,11 @@ public class Animal : Actor
     readonly Coat coat;
     double blinkAt = 2, twitchAt = 3;
 
+    /// <summary>Animals that have a 3D body are shown with it. What they wear or hold is only drawn on the flat ones.</summary>
+    public static bool Solid;
+    readonly Model? model;
+    double posed;
+
     public readonly string Name;
     public readonly Species Species;
 
@@ -111,6 +116,17 @@ public class Animal : Actor
             : species == Species.Dog ? new Coat("#C07C46", "#9C5D2E", "#75401B", "#5C3115", "", "") : coat;
 
         Art.Put(shadow, 6, 26);
+        if (Solid && Model.Has(species))
+        {
+            head = body = new Canvas();
+            model = new Model(species, variant);
+            shadow.Width = 34;
+            Canvas.SetLeft(shadow, 3);
+            // The 3D picture itself does not feel the mouse.
+            Art.Put(new Rectangle { Width = 40, Height = 44, Fill = Brushes.Transparent }, 0, -16);
+            Art.Put(model.View, W / 2 - Model.Size / 2, -34.3);
+            return;
+        }
         body = new Canvas { RenderTransform = crouch };
         if (Upright) crouch.X = -7; // it stands under its own head
 
@@ -388,10 +404,10 @@ public class Animal : Actor
         }
     }
 
-    public override double Tall => Species == Species.Giraffe ? 68 : 45;
+    public override double Tall => model is not null ? Model.Tall(Species) : Species == Species.Giraffe ? 68 : 45;
 
     /// <summary>1 is normal. For a roar.</summary>
-    public double Puff { set => mane.ScaleX = mane.ScaleY = value; }
+    public double Puff { set { mane.ScaleX = mane.ScaleY = value; if (model is not null) model.Puff = value; } }
     readonly ScaleTransform mane = new(1, 1, 29.5, 10.5);
 
     /// <summary>A cat has seven, as everybody knows.</summary>
@@ -449,10 +465,21 @@ public class Animal : Actor
     public override void Pose(double clock)
     {
         base.Pose(clock);
+        double stretch = InAir ? 1 + Math.Min(0.12, Math.Abs(Vy) / 900) : 1;
+        Scale.ScaleX = Face * Size * Zoom / stretch;
+        Scale.ScaleY = Size * Zoom * stretch;
+        shadow.Opacity = InAir ? 0 : 1;
+        if (model is not null)
+        {
+            // It turns round by itself, so its picture is never mirrored.
+            Scale.ScaleX = Math.Abs(Scale.ScaleX);
+            model.Pose(clock, Face, Moving, InAir, Sleeping, Math.Clamp(clock - posed, 0, 0.1));
+            posed = clock;
+            return;
+        }
         double step = Math.Sin(clock * 16), swing = InAir ? 38 : Moving ? step * 30 : 0;
         for (int i = 0; i < 4; i++) legs[i].Angle = i is 0 or 3 ? swing : -swing;
         crouch.Y = Sleeping ? 4.5 : Moving && !InAir ? -Math.Abs(step) : 0;
-        shadow.Opacity = InAir ? 0 : 1;
         breath.ScaleY = 1 + Math.Sin(clock * (Sleeping ? 2 : 3.2)) * 0.025;
         bob.Y = Sleeping ? 2.5 + Math.Sin(clock * 2) * 0.5 : Math.Sin(clock * 3.2 - 0.6) * 0.5;
         nod.Angle = Sleeping ? 7 : InAir ? -5 : Moving ? step * 2 : Math.Sin(clock * 0.9) * 3;
@@ -468,10 +495,6 @@ public class Animal : Actor
         Show(happy, InAir && !Sleeping);
         Show(closed, shut && !(InAir && !Sleeping));
         Show(open, !shut && !InAir);
-
-        double stretch = InAir ? 1 + Math.Min(0.12, Math.Abs(Vy) / 900) : 1;
-        Scale.ScaleX = Face * Size * Zoom / stretch;
-        Scale.ScaleY = Size * Zoom * stretch;
 
         static void Show(Canvas eyes, bool on) => eyes.Visibility = on ? Visibility.Visible : Visibility.Hidden;
     }
