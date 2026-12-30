@@ -18,6 +18,8 @@ public abstract class Director(World world)
     readonly Stack<IEnumerator> script = new();
     readonly List<Stack<IEnumerator>> side = [];
     readonly List<Actor> props = [];
+    /// <summary>The own clothes of everybody in a costume.</summary>
+    readonly Dictionary<Animal, Action<Canvas>?> own = [];
 
     protected double dt => world.Dt;
     protected double clock => world.Clock;
@@ -36,6 +38,19 @@ public abstract class Director(World world)
         side.Clear();
         foreach (var a in props) world.Remove(a);
         props.Clear();
+        foreach (var x in own.Keys.ToList()) OwnClothes(x);
+    }
+
+    /// <summary>Clothes for this scene only. However the scene ends, the animal gets its own back.</summary>
+    protected void Costume(Animal x, Action<Canvas> draw)
+    {
+        own.TryAdd(x, x.Outfit);
+        x.Dress(draw);
+    }
+
+    protected void OwnClothes(Animal x)
+    {
+        if (own.Remove(x, out var clothes)) x.Dress(clothes);
     }
 
     public virtual bool Advance()

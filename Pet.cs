@@ -481,8 +481,7 @@ public partial class Pet : Director
         var right = Enter(new Actor(18, 26, 6, Draw.Speaker), 58, -26);
         Also(Rise(left));
         yield return Rise(right);
-        var clothes = cat.Outfit;
-        cat.Dress(Draw.Shades);
+        Costume(cat, Draw.Shades);
         cat.Hold(Draw.Guitar);
         var fan = Enter(new Actor(20, 12, 15, Draw.Mouse), -34, -12);
         yield return Rise(fan);
@@ -506,7 +505,7 @@ public partial class Pet : Director
         Say(fan, "♥", Pink);
         yield return Jump(cat, 132, flip: true);
         cat.Hold(null);
-        cat.Dress(clothes);
+        OwnClothes(cat);
         Also(Sink(left));
         Also(Sink(right));
         yield return Sink(fan);

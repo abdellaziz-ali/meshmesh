@@ -40,7 +40,7 @@ public class Edge
 public class WarDay
 {
     public DateTime Began { get; set; }
-    /// <summary>The places up to here are spent.</summary>
+    /// <summary>The places up to here are spent, but the first massive one only once a massive war was fought.</summary>
     public DateTime? Handled { get; set; }
     /// <summary>A massive war was fought before its time: the massive places up to here are spent.</summary>
     public DateTime? Early { get; set; }
