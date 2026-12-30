@@ -17,7 +17,8 @@ public partial class App : Application
         // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once),
         // --gallery <address> (another gallery, used for testing),
         // --arms (the animals of the main island stand still with their weapons, only to look at them),
-        // --war <short> (go to war at once; short:Ambush-Siege gives the two armies their plans),
+        // --war <short|massive> (go to war at once; short:Ambush-Siege gives the two armies their plans, and
+        // massive:Ambush-Siege-Left-Right-Left also who strikes first, who has more hearts and who aims better),
         // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;

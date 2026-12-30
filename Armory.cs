@@ -10,6 +10,66 @@ namespace AttendanceIsland;
 /// <param name="Splash">The colour of a hit.</param>
 public record Arm(Action<Canvas> Weapon, Action<Canvas> Shot, double ShotWide, double ShotTall, string Splash);
 
+/// <summary>The flag of an army on a high pole. It waves by itself, away from the island if the screen has room there.</summary>
+public class Banner : Actor
+{
+    const double Pole = 132, Long = 74, High = 46;
+    readonly Side side;
+    readonly Path cloth;
+    readonly Canvas mark = new();
+    readonly Brush colour;
+
+    public Banner(Side side) : base(8, Pole, 3)
+    {
+        this.side = side;
+        Floating = true;
+        Art.IsHitTestVisible = false;
+        Art.Line(FormattableString.Invariant($"M 4,{Pole} L 4,5"), "#8A5A2C", 3.6);
+        Art.Oval(0, 0, 8, 8, "#FFCF3A").Stroke = Draw.Paint("#A8690E");
+        var (fill, line) = Draw.Colours(side);
+        cloth = new Path { Fill = Draw.Paint(fill), Stroke = Draw.Paint(line), StrokeThickness = 1.2, StrokeLineJoin = PenLineJoin.Round };
+        colour = cloth.Fill;
+        Art.Put(cloth, 4, 9);
+        Draw.Emblem(mark, side, 0, 0, 1.3);
+        Art.Put(mark, 0, 0);
+    }
+
+    /// <summary>It gives up.</summary>
+    public bool White
+    {
+        set
+        {
+            cloth.Fill = value ? System.Windows.Media.Brushes.White : colour;
+            mark.Visibility = value ? System.Windows.Visibility.Hidden : System.Windows.Visibility.Visible;
+        }
+    }
+
+    public override void Pose(double clock)
+    {
+        Size = Math.Min(1, (At.Headroom - 3) / Pole);
+        double away = side == Side.Left ? -1 : 1, end = At.Middle + X + away * (Long + 8) * Size;
+        Face = end > 0 && end < At.Area.Width ? away : -away;
+        double Wave(double x) => Math.Sin(clock * 5.5 - x * 0.08) * 6 * x / Long;
+        // The left one ends in two points, the right one in a single point.
+        double Thin(double x) => side == Side.Left ? 0 : x / Long * High * 0.42;
+        var shape = new StreamGeometry();
+        using (var pen = shape.Open())
+        {
+            const int parts = 9;
+            pen.BeginFigure(new(0, 0), true, true);
+            for (int i = 1; i <= parts; i++) Go(Long * i / parts, top: true);
+            if (side == Side.Left) pen.LineTo(new(Long - 17, High / 2 + Wave(Long - 17)), true, true);
+            for (int i = parts; i >= 0; i--) Go(Long * i / parts, top: false);
+            void Go(double x, bool top) => pen.LineTo(new(x, Wave(x) + (top ? Thin(x) : High - Thin(x))), true, true);
+        }
+        shape.Freeze();
+        cloth.Data = shape;
+        Canvas.SetLeft(mark, 11);
+        Canvas.SetTop(mark, 9 + High / 2 - 13 + Wave(24));
+        base.Pose(clock);
+    }
+}
+
 public static class Armory
 {
     static readonly Dictionary<Species, Arm> arms = new()
@@ -165,6 +225,39 @@ public static partial class Draw
         c.Box(38.6, 7.6, 19, 8, "#FFD04A", 3).Stroke = Paint("#A8690E");
         c.Box(56.6, 8.8, 5.6, 5.6, "#E5383B", 1).Stroke = Paint("#7D1518");
         c.Shape("M 63,11.6 C 66,10.8 66.6,8 69,8 C 73,8 73,15.2 69,15.2 C 66.6,15.2 66,12.4 63,11.6 Z", "#8FD0F8", "#1F5E98");
+    }
+
+    // ---- The two armies ----
+
+    /// <summary>Orange for the left army and violet for the right one: no country's flag, and far apart for every eye.</summary>
+    public static (string Fill, string Line) Colours(Side side) => side == Side.Left ? ("#FF9A3D", "#A8480E") : ("#7C62E6", "#33237E");
+
+    /// <summary>A paw for the left army, a fish for the right one. 20 by 20.</summary>
+    public static void Emblem(Canvas c, Side side, double x, double y, double size)
+    {
+        const string cream = "#FFF6E0";
+        void Spot(double left, double top, double wide, double tall) => c.Oval(x + left * size, y + top * size, wide * size, tall * size, cream, true);
+        if (side == Side.Left)
+        {
+            Spot(4.6, 9, 10.8, 9);
+            foreach (var (left, top) in new[] { (0.2, 5.6), (5, 1), (10.4, 1), (15.2, 5.6) }) Spot(left, top, 4.6, 6);
+            return;
+        }
+        Spot(0, 5, 14, 10);
+        c.Shape(FormattableString.Invariant($"M {x + 12 * size},{y + 10 * size} L {x + 20 * size},{y + 4 * size} L {x + 18 * size},{y + 10 * size} L {x + 20 * size},{y + 16 * size} Z"), cream);
+        c.Oval(x + 3 * size, y + 8 * size, 2.4 * size, 2.4 * size, Colours(side).Line, true);
+    }
+
+    /// <summary>In the paw of a winner on parade.</summary>
+    public static void PawFlag(Canvas c) => SmallFlag(c, Side.Left);
+    public static void FishFlag(Canvas c) => SmallFlag(c, Side.Right);
+
+    static void SmallFlag(Canvas c, Side side)
+    {
+        var (fill, line) = Colours(side);
+        c.Line("M 36,24 L 36,-14", "#8A5A2C", 2);
+        c.Shape(side == Side.Left ? "M 36,-14 C 43,-17 51,-11 59,-14 L 54,-6 L 59,2 C 51,5 43,-1 36,2 Z" : "M 36,-14 C 44,-14 53,-10 61,-6 C 53,-2 44,2 36,2 Z", fill, line);
+        Emblem(c, side, 39, -12, 0.6);
     }
 
     // ---- What flies, to the right ----

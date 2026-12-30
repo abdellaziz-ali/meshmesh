@@ -125,14 +125,17 @@ public partial class War
 
     // ---- The score ----
 
-    readonly Dictionary<Army, Sign> scores = [];
+    readonly Dictionary<Army, Sign[]> scores = [];
 
     void Show(Army army)
     {
-        scores[army] = Enter(new Sign(""), at: army.General.Ground);
-        // Two signs over one island must not touch.
-        double x = Shared ? -army.Way * Math.Max(Math.Abs(army.General.Place), 78) : army.General.Place;
-        Also(Hover(scores[army], army.General, x));
+        // Over each of its islands. Two signs over one island must not touch.
+        scores[army] = [.. army.All.GroupBy(s => s.Ground).Select(camp =>
+        {
+            var (sign, first) = (Enter(new Sign(""), at: camp.Key), camp.First());
+            Also(Hover(sign, first, Shared ? -army.Way * Math.Max(Math.Abs(first.Place), 78) : first.Place));
+            return sign;
+        })];
         Count(army);
     }
 
@@ -140,7 +143,7 @@ public partial class War
     {
         string who = army.General.Animal is not { } x ? "جيش القش" : x.Name + (army.All.Count > 1 && !Shared ? " وجيشه" : "");
         string hearts = army.Full > 7 ? $"♥ {army.Hearts}/{army.Full}" : new string('♥', army.Hearts) + new string('♡', army.Full - army.Hearts);
-        if (scores.TryGetValue(army, out var sign)) sign.Text = $"{who}  {hearts}";
+        foreach (var sign in scores.GetValueOrDefault(army) ?? []) sign.Text = $"{who}  {hearts}";
     }
 
     IEnumerator Hover(Sign sign, Soldier over, double x)
@@ -155,9 +158,9 @@ public partial class War
     void Hurt(Army army, int hearts)
     {
         if (Over) return;
-        // Hay never wins from an animal.
+        // Hay never wins from an animal, and nobody falls before the last act.
         bool lone = straw && army == left;
-        army.Hearts = Math.Max(lone ? 1 : 0, army.Hearts - hearts);
+        army.Hearts = Math.Max(lone || early ? 1 : 0, army.Hearts - hearts);
         if (army.Hearts == 0 || sudden && !lone) beaten = army;
         Count(army);
     }

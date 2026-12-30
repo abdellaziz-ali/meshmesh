@@ -256,13 +256,15 @@ public partial class MainWindow : Window
 
     public void PlayScene(int scene) => world?.SceneMenu(1).ElementAtOrDefault(scene).Play?.Invoke();
 
-    /// <summary>"short", or "short:Ambush-Siege" with the plans of the left and the right army.</summary>
+    /// <summary>"short" or "massive". "short:Ambush-Siege" gives the plans of the left and the right army, and
+    /// "massive:Ambush-Siege-Left-Right-Left" also who strikes first, who has more hearts and who aims better.</summary>
     public void StartWar(string order)
     {
         var parts = order.Split(':', '-');
-        if (parts[0] != "short") return;
-        Tactic? Plan(int i) => Enum.TryParse(parts.ElementAtOrDefault(i), true, out Tactic plan) ? plan : null;
-        world?.Muster(new Call(Alarm.Short), new Edge { Left = Plan(1), Right = Plan(2) });
+        if (parts[0] is not ("short" or "massive")) return;
+        T? Of<T>(int i) where T : struct => Enum.TryParse(parts.ElementAtOrDefault(i), true, out T found) ? found : null;
+        world?.Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive),
+            new Edge { Left = Of<Tactic>(1), Right = Of<Tactic>(2), First = Of<Side>(3), Stock = Of<Side>(4), Aim = Of<Side>(5) });
     }
 
     /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>

@@ -78,6 +78,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     protected override IEnumerator Play()
     {
         Recruit();
+        if (massive) { yield return Grand(left!, right!); yield break; }
         yield return Both(Council(left!), Council(right!));
         yield return Both(Arms(left!), Arms(right!));
         yield return Battle(left!, right!);
@@ -152,11 +153,11 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     void Recruit()
     {
         var (ours, theirs) = world.Armies(Cast.Select(p => p.Home));
-        int full = massive ? 12 : 5;
 
+        int Full(Side side) => !massive ? 5 : edge.Stock == side ? 14 : 12;
         List<Soldier> Enlist(IEnumerable<Pet> who) => [.. who.Select(p => new Soldier(p.Animal, p.Animal))];
-        left = Lead(new Army(Side.Left, Enlist(ours.Pets.Reverse()), full), edge.Left);
-        right = Lead(new Army(Side.Right, straw ? [Dummy(), Dummy()] : Enlist(theirs.Pets), full), edge.Right);
+        left = Lead(new Army(Side.Left, Enlist(ours.Pets.Reverse()), Full(Side.Left)), edge.Left);
+        right = Lead(new Army(Side.Right, straw ? [.. Enumerable.Range(0, massive ? 3 : 2).Select(_ => Dummy())] : Enlist(theirs.Pets), Full(Side.Right)), edge.Right);
         foreach (var s in right.All.Where(s => s.Animal is null)) s.Body.X = s.Place;
 
         Army Lead(Army army, Tactic? plan)
@@ -187,15 +188,21 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
         fighting = 2;
         Also(Fight(one, two));
         Also(Fight(two, one));
+        yield return Judge(one, two, Longest);
+    }
+
+    /// <summary>Until one army has fallen, and everybody is done with the last attack.</summary>
+    IEnumerator Judge(Army one, Army two, double longest)
+    {
         for (double t = 0; !Over; t += dt)
         {
-            if (t > Longest && !sudden)
+            if (t > longest && !sudden)
             {
                 if (straw) beaten = two;
                 else if (one.Hearts != two.Hearts) beaten = one.Hearts < two.Hearts ? one : two;
                 else { sudden = true; Say(one.General.Body, "آخر ضربة!", Red); }
             }
-            if (t > Longest + Decider) beaten ??= two;
+            if (t > longest + Decider) beaten ??= two;
             yield return null;
         }
         // Whoever is still on enemy ground comes home first.
@@ -205,16 +212,23 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     IEnumerator Fight(Army own, Army enemy)
     {
         yield return Open(own, enemy);
+        yield return Barrage(own, enemy);
+    }
+
+    /// <summary>One after the other, until an army falls.</summary>
+    IEnumerator Barrage(Army own, Army enemy)
+    {
         while (!Over)
         {
-            // Everybody gets its turn.
-            var next = own.All.Where(Ready).OrderBy(s => s.Turns).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
-            if (next is null) { yield return null; continue; }
+            if (Next(own) is not { } next) { yield return null; continue; }
             yield return Attack(next, own, enemy);
             yield return Wait(R(0.1, 0.5));
         }
         fighting--;
     }
+
+    /// <summary>Everybody gets its turn.</summary>
+    Soldier? Next(Army own) => own.All.Where(Ready).OrderBy(s => s.Turns).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
 
     bool Ready(Soldier s) => !s.Busy && !s.Body.Free && clock >= s.DazedUntil;
 
@@ -222,12 +236,11 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     IEnumerator Together(IEnumerable<Soldier> who, Army own, Army enemy)
     {
         int busy = 0;
-        foreach (var s in who.Where(Ready).ToList()) { busy++; Also(One(s, R(0, 0.3))); }
+        foreach (var s in who.Where(Ready).ToList()) { busy++; s.Busy = true; Also(One(s, R(0, 0.3))); }
         while (busy > 0) yield return null;
 
         IEnumerator One(Soldier s, double wait)
         {
-            s.Busy = true;
             yield return Wait(wait);
             if (clock >= s.DazedUntil) yield return Attack(s, own, enemy); else s.Busy = false; // it was hit while it waited
             busy--;
@@ -328,10 +341,12 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             var body = own.General.Body;
             var pillow = Enter(new Actor(20, 14, 16, Pillow) { Free = true, Floating = true }, body.X + own.Way * 16, 18, body.At);
             Also(Shake(body, 0.3, 10, 25));
+            flying++;
             var goal = enemy.Fort ?? enemy.General.Body;
             yield return Fly(pillow, world.Row(goal), 10, Time(body, goal, 1500, 0.7, 1.4), 50, own.Way * 360);
             for (int i = 0; i < 10; i++) Dot(pillow.X, 14, R(-45, 45), R(10, 60), R(3, 6), "#FFFFFF", R(0.8, 1.4), 50, at: pillow.At);
             Exit(pillow);
+            flying--;
             Say(enemy.General.Body, "مخدة؟!", Green);
             yield return Wait(0.6);
             yield break;
@@ -344,7 +359,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
 
         IEnumerator Pound(Soldier s)
         {
-            while (!Over && enemy.Fort is not null)
+            while (!Over && !late && enemy.Fort is not null)
             {
                 if (Ready(s)) { yield return Attack(s, own, enemy); yield return Wait(R(0.1, 0.4)); }
                 else yield return null;
@@ -369,7 +384,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             enemy.ShotAt = true;
             if (raider is null) { yield return Shake(own.General.Body, 1.2, 28, 9); yield break; }
             // The wrong place: behind everybody.
-            var far = Anyone(enemy);
+            var far = Anyone(enemy, raider);
             raider.Busy = raider.Away = true;
             yield return Leap(raider.Body, far.Ground, own.Way * far.Ground.Reach);
             for (int i = 0; i < 2; i++) { Say(raider.Body, i == 0 ? "أنا فين؟" : "؟", Blue); yield return Wait(0.6); raider.Body.Face = -raider.Body.Face; }
@@ -379,7 +394,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             raider.Busy = raider.Away = false;
             yield break;
         }
-        var target = Anyone(enemy);
+        var target = Anyone(enemy, own.General);
         var cover = own.All.Where(s => s != raider).Take(2).ToList();
         if (raider is null) { yield return Together(cover, own, enemy); yield break; }
         raider.Busy = true;
@@ -397,12 +412,32 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
     /// <summary>White flag, crown, and no hard feelings.</summary>
     IEnumerator Ending(Army winners, Army losers)
     {
+        yield return Surrender(winners, losers);
+        var (hero, all) = (winners.General.Animal!, winners.All.Concat(losers.All).ToArray());
+        var bodies = all.Select(s => s.Animal).OfType<Animal>().ToArray();
+        foreach (var x in bodies) if (x != hero) x.Dress(clothes[x]);
+        foreach (var s in all.Where(s => s.Animal is null)) Also(Shake(s.Body, 2.6, 8, 8));
+        Say(losers.General.Body, "مبروك يا بطل", Green);
+        yield return Wait(0.6);
+        Say(hero, Pick("حبايب", "♥"), Pink);
+        yield return Dance(bodies, 2.4);
+        foreach (var s in all) Say(s.Body, "♥", Pink);
+        yield return Wait(0.6);
+        hero.Dress(clothes[hero]);
+        foreach (var s in all.Where(s => s.Animal is null)) Also(Sink(s.Body));
+        yield return Back(Cast);
+    }
+
+    /// <summary>The white flag goes up, the winner gets its crown, and the battlefield is cleared.</summary>
+    IEnumerator Surrender(Army winners, Army losers)
+    {
         armed = false;
         var all = winners.All.Concat(losers.All).ToArray();
         foreach (var s in all) { s.Animal?.Hold(null); (s.Body.Angle, s.Body.Size) = (0, 1); }
         Actor? flag = null;
         if (losers.General.Animal is { } loser) loser.Hold(Draw.WhiteFlag);
         else flag = Enter(new Actor(40, 28, 12, Draw.WhiteFlag) { Floating = true, Face = -1 }, losers.General.Body.X, 12, losers.General.Ground);
+        if (massive) foreach (var s in losers.All) s.Animal?.Hold(Draw.WhiteFlag);
         Say(losers.General.Body, Pick("خلاص خلاص", "استسلمنا"), Green);
         yield return Wait(0.8);
 
@@ -423,20 +458,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             if (army.Fort is { } fort) { army.Fort = null; Also(Sink(fort)); }
             foreach (var peel in army.Peels) Exit(peel);
             army.Peels.Clear();
-            if (scores.Remove(army, out var sign)) Exit(sign);
+            if (scores.Remove(army, out var signs)) foreach (var sign in signs) Exit(sign);
         }
-        var bodies = winners.All.Concat(losers.All).Select(s => s.Animal).OfType<Animal>().ToArray();
-        foreach (var x in bodies) if (x != hero) x.Dress(clothes[x]);
-        foreach (var s in all.Where(s => s.Animal is null)) Also(Shake(s.Body, 2.6, 8, 8));
-        Say(losers.General.Body, "مبروك يا بطل", Green);
-        yield return Wait(0.6);
-        Say(hero, Pick("حبايب", "♥"), Pink);
-        yield return Dance(bodies, 2.4);
-        foreach (var s in all) Say(s.Body, "♥", Pink);
-        yield return Wait(0.6);
-        hero.Dress(clothes[hero]);
-        foreach (var s in all.Where(s => s.Animal is null)) Also(Sink(s.Body));
-        yield return Back(Cast);
     }
 
     // ---- Ways to move ----
