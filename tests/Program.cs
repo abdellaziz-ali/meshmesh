@@ -343,6 +343,47 @@ var strange = Config.Import("""{ "Profiles": [], "War": { "PerDay": 99, "Massive
 Check("odd war choices are repaired", (12, 1), (strange.PerDay, strange.Massive));
 Check("an old file gets the default", (true, 4, 1), Config.Import("""{ "Profiles": [], "War": null }""")!.War is var o ? (o.On, o.PerDay, o.Massive) : default);
 
+(war, day, wanted) = Wars();
+war.Fought(true, T(28, 13));
+wanted.PerDay = 5; // the massive place moves to 13:36
+Check("a fought massive war is not repeated by more wars", (Alarm.Short, (DateTime?)T(28, 13, 36)), (war.Due(T(28, 13, 36))!.Kind, war.Next(T(28, 13, 30))));
+Check("and gets no preparations", null, war.Due(T(28, 13, 20)));
+(wanted.PerDay, wanted.Massive) = (4, 2);
+Check("asking for two brings another", Alarm.Massive, war.Due(T(28, 15))!.Kind);
+
+(war, day, _) = Wars();
+war.Fought(true, T(28, 13));
+war.Finished(new Session(T(28, 8), T(28, 13, 30)), T(28, 13, 30));
+Check("a finish after the massive war starts nothing", null, war.Due(T(28, 13, 30)));
+
+double length = 8;
+var longer = new Campaign(new State(), () => new WarChoices(), () => length);
+longer.Seen(T(28, 8));
+longer.Finished(new Session(T(28, 8), T(28, 11, 5)), T(28, 11, 5));
+longer.Fought(true, T(28, 11, 5));
+length = 10; // the massive place moves to 14:15
+longer.Fought(false, T(28, 11, 50));
+Check("a longer day does not repeat it", (Alarm.Short, T(28, 14, 15)), (longer.Due(T(28, 14, 15))!.Kind, longer.Next(T(28, 14, 15))!.Value));
+
+(war, day, _) = Wars(4, 2);
+war.Fought(false, T(28, 10, 45)); war.Over(T(28, 11, 30));
+Check("a held back massive war blocks the next one's preparations", null, war.Due(T(28, 11, 41)));
+war.Fought(true, T(28, 11, 50));
+Check("which come after it", new Call(Alarm.Prepare, Moment.Council), war.Due(T(28, 11, 51)));
+
+foreach (var (name, json) in new[] {
+    ("no list of shown", """{ "War": { "Began": "2026-12-28T08:00:00", "Shown": null } }"""),
+    ("no results", """{ "War": { "Began": "2026-12-28T08:00:00", "Edge": null } }"""),
+    ("an empty day", """{ "War": {} }""") })
+{
+    var loaded = Store.Read<State>(json)!;
+    var broken = new Campaign(loaded, () => new WarChoices(), () => 8);
+    broken.Due(T(28, 8, 50)); broken.Next(T(28, 8, 50));
+    broken.Seen(T(28, 8));
+    broken.Prepared(Moment.Council, broken.Prepare(Moment.Council, new Random(1)));
+    Check("a damaged war day: " + name, ((Call?)null, (DateTime?)T(28, 9), true), (broken.Due(T(28, 8, 55)), broken.Next(T(28, 8, 55)), loaded.War!.Edge.Left is not null));
+}
+
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
 Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));
 Check("nothing left by the write test", 0, Directory.GetFiles(Path.Combine(place, "AttendanceIsland data")).Length);
