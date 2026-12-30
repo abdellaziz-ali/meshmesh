@@ -109,8 +109,8 @@ public class Spot
     /// <summary>Least room above a platform, so that an animal, its hat and its name always fit.</summary>
     public const double MinHeadroom = 84;
     /// <summary>A giraffe needs more.</summary>
-    public static double HeadroomFor(WidgetConfig w) => w.Pets.Any(p => p.Species == Species.Giraffe) ? 104
-        : Animal.Solid && w.Pets.Any(p => Model.Has(p.Species)) ? 101 : MinHeadroom;
+    public static double HeadroomFor(WidgetConfig w) => w.Pets.Any(p => p.Species == Species.Giraffe) ? Animal.Solid ? 119 : 104
+        : !Animal.Solid ? MinHeadroom : w.Pets.Any(p => p.Species == Species.Rabbit) ? 105 : 101;
 
     public readonly string Name;
     public readonly Rect Area;
@@ -224,6 +224,8 @@ public static class WindowStyles
         const int exStyle = -20;
         var handle = new WindowInteropHelper(window).Handle;
         SetWindowLong(handle, exStyle, GetWindowLong(handle, exStyle) | styles);
+        // See-through windows that are drawn by the graphics card take hundreds of megabytes. These are small, so the processor is enough.
+        if (HwndSource.FromHwnd(handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.SoftwareOnly;
     }
 }
 

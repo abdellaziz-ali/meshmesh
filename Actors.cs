@@ -84,7 +84,7 @@ public class Animal : Actor
     readonly Coat coat;
     double blinkAt = 2, twitchAt = 3;
 
-    /// <summary>Animals that have a 3D body are shown with it. What they wear or hold is only drawn on the flat ones.</summary>
+    /// <summary>Show the animals in 3D.</summary>
     public static bool Solid;
     readonly Model? model;
     double posed;
@@ -116,7 +116,7 @@ public class Animal : Actor
             : species == Species.Dog ? new Coat("#C07C46", "#9C5D2E", "#75401B", "#5C3115", "", "") : coat;
 
         Art.Put(shadow, 6, 26);
-        if (Solid && Model.Has(species))
+        if (Solid)
         {
             head = body = new Canvas();
             model = new Model(species, variant);
@@ -124,7 +124,7 @@ public class Animal : Actor
             Canvas.SetLeft(shadow, 3);
             // The 3D picture itself does not feel the mouse.
             Art.Put(new Rectangle { Width = 40, Height = 44, Fill = Brushes.Transparent }, 0, -16);
-            Art.Put(model.View, W / 2 - Model.Size / 2, -34.3);
+            Art.Put(model.View, W / 2 - Model.Size / 2, -34.3 - Model.Extra(species));
             return;
         }
         body = new Canvas { RenderTransform = crouch };
@@ -441,12 +441,18 @@ public class Animal : Actor
     };
 
     /// <summary>Something used during one scene (rod, bag, shower cap).</summary>
-    public void Hold(Action<Canvas>? draw) => Put(draw, heldBody, heldHead);
+    public void Hold(Action<Canvas>? draw)
+    {
+        held = draw;
+        if (model is null) Put(draw, heldBody, heldHead); else model.Wear(Outfit, held);
+    }
+    Action<Canvas>? held;
 
     /// <summary>Something kept after the scene ends (new sunglasses).</summary>
     public void Dress(Action<Canvas>? draw)
     {
         Outfit = draw;
+        if (model is not null) { model.Wear(Outfit, held); return; }
         Put(draw, wornBody, wornHead);
         if (draw == Draw.SpiderSuit) Draw.SpiderMask(wornHead);
     }
@@ -473,8 +479,14 @@ public class Animal : Actor
         {
             // It turns round by itself, so its picture is never mirrored.
             Scale.ScaleX = Math.Abs(Scale.ScaleX);
+            // Indoors there is nothing to draw.
             model.Pose(clock, Face, Moving, InAir, Sleeping, Math.Clamp(clock - posed, 0, 0.1));
             posed = clock;
+            bool seen = Art.Opacity > 0.01;
+            model.View.Visibility = seen ? Visibility.Visible : Visibility.Hidden;
+            if (!seen) return;
+            model.Density = Zoom * VisualTreeHelper.GetDpi(Art).DpiScaleX;
+            model.Paint();
             return;
         }
         double step = Math.Sin(clock * 16), swing = InAir ? 38 : Moving ? step * 30 : 0;

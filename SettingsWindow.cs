@@ -475,7 +475,7 @@ public class SettingsWindow : Window
         var c = hub.Config;
         Add(Card(Title("التشغيل"), Row(Switch("تشغيل مع ويندوز", App.Autostart, on => App.Autostart = on)),
             Row(Switch("إظهار الحيوانات", c.ShowPets, on => Change(() => hub.Config.ShowPets = on))),
-            Row(Switch("حيوانات مجسّمة 3D (القطة والباندا والأسد لحد دلوقتي)", c.Solid, on => Change(() => hub.Config.Solid = on))),
+            Row(Switch("حيوانات مجسّمة 3D", c.Solid, on => Change(() => hub.Config.Solid = on))),
             Row(Switch("الحيوانات تبدّل أماكنها لوحدها", c.Trades, on => Change(() => hub.Config.Trades = on, rebuild: false)))));
         Add(Card(Title("ساعات الهدوء"), Row(Switch("التذكيرات تستنى لحد ما تخلص", c.Quiet.On, on => Change(() => hub.Config.Quiet.On = on, rebuild: false))),
             Row(Label("من"), Field("بداية الهدوء", 64, Clock(c.Quiet.From), t => { if (!Clock(t, out var v)) return false; Change(() => hub.Config.Quiet.From = v, rebuild: false); return true; }, 5, true),
