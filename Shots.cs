@@ -132,7 +132,7 @@ public partial class War
     {
         double way = Math.Sign(world.Row(at.Body) - world.Row(from.Body));
         var shot = Enter(new Actor(arm.ShotWide, arm.ShotTall, 16, arm.Shot) { Free = true, Floating = true }, from.Body.X + way * 26, from.Body.Y + 19, from.Body.At);
-        shot.Face = way;
+        (shot.Face, shot.Art.IsHitTestVisible) = (way, false);
         if (from.Weapon != Weapon.Own) (shot.X, shot.Y) = Muzzle(from, way);
         if (massive) shot.Size = 1.5;
         return shot;
@@ -256,11 +256,12 @@ public partial class War
         var miss = new Miss();
         for (int i = 0; i < count; i++) Also(One(i));
         while (busy > 0) yield return null;
-        if (!good && !back && !eats) yield return Laugh(at);
+        if (!good && !back && !eats && !Upset(from)) yield return Laugh(at);
 
         IEnumerator One(int i)
         {
             yield return Wait(i * 0.12);
+            if (Upset(from)) { busy--; yield break; }
             var shot = Launch(from, arm, at);
             shot.Size *= 0.85;
             if (i == 0 && !good && !back && !eats) Also(Dodge(at, shot, miss));

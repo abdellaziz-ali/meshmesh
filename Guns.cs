@@ -142,23 +142,24 @@ public static partial class Draw
         }
     }
 
+    /// <summary>Held at the hip: over it both eyes can be seen.</summary>
     public static void Bazooka(Canvas c, Finish finish)
     {
         bool toy = finish == Finish.Toy;
-        c.Shape("M 41,12 L 46.6,12 L 45,23 L 39.4,23 Z", finish.Choose("#FFD04A", Black), finish.Choose("#A8690E", BlackLine));
-        c.Line("M 54,13 L 54,20", finish.Choose("#FFD04A", Black), 3.2);
-        if (toy) Rind(c, 60, -2.6, 16);
-        else c.Shape("M 62,-0.4 C 69,-0.4 73,2.4 76.6,6 C 73,9.6 69,12.4 62,12.4 Z", "#C8402C", "#6A1A10"); // the nose of the rocket
-        c.Shape("M 36,-1 L 31.6,-4 L 31.6,16 L 36,13 Z", finish.Choose("#4E8FE0", Black), finish.Choose("#1F4E8A", BlackLine));
-        c.Box(35, -1.6, 28, 15, finish.Choose("#F0699A", Olive), 3).Stroke = Paint(finish.Choose("#98264E", OliveLine));
-        c.Box(60, -3, 5, 17.8, finish.Choose("#4E8FE0", Black), 1.6).Stroke = Paint(finish.Choose("#1F4E8A", BlackLine));
-        if (toy) foreach (double x in new[] { 38.0, 45.4, 52.8 }) c.Oval(x, 3.4, 5, 5, "#FFFFFF");
+        c.Shape("M 41.4,20.6 L 46.6,20.6 L 45.6,27 L 40.4,27 Z", finish.Choose("#FFD04A", Black), finish.Choose("#A8690E", BlackLine));
+        c.Line("M 54,20.6 L 54,25.6", finish.Choose("#FFD04A", Black), 3.2);
+        if (toy) Rind(c, 60, 9.6, 12.8);
+        else c.Shape("M 62,11.4 C 68,11.4 72,13.4 75.4,16 C 72,18.6 68,20.6 62,20.6 Z", "#C8402C", "#6A1A10"); // the nose of the rocket
+        c.Shape("M 36.4,11 L 32.8,9.4 L 32.8,22.6 L 36.4,21 Z", finish.Choose("#4E8FE0", Black), finish.Choose("#1F4E8A", BlackLine));
+        c.Box(35.4, 10.4, 27.6, 11.2, finish.Choose("#F0699A", Olive), 3).Stroke = Paint(finish.Choose("#98264E", OliveLine));
+        c.Box(60, 9.2, 5, 13.6, finish.Choose("#4E8FE0", Black), 1.6).Stroke = Paint(finish.Choose("#1F4E8A", BlackLine));
+        if (toy) foreach (double x in new[] { 38.4, 45.6, 52.8 }) c.Oval(x, 13.8, 4.4, 4.4, "#FFFFFF");
         else
         {
-            foreach (var (x, y) in new[] { (37.4, 5.0), (45, 1), (51.6, 6.4) }) c.Oval(x, y, 7, 5, Leaf);
-            c.Line("M 38,0.6 L 58,0.6", Gleam, 1.1);
+            foreach (var (x, y) in new[] { (37.8, 15.2), (45, 12.2), (51.6, 15.8) }) c.Oval(x, y, 6.4, 4.4, Leaf);
+            c.Line("M 38.4,12.2 L 58,12.2", Gleam, 1.1);
         }
-        c.Line("M 47,-2 L 47,-6 L 51,-6", finish.Choose("#4E8FE0", Black), 1.9); // to aim with
+        c.Line("M 49,10 L 49,6.6 L 53,6.6", finish.Choose("#4E8FE0", Black), 1.9); // to aim with
     }
 
     public static void Grenade(Canvas c, Finish finish)

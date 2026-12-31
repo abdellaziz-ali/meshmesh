@@ -42,10 +42,13 @@ public partial class War
     static (double X, double Y) Muzzle(Soldier from, double way)
     {
         // As in the drawings, which are held 1.25 times as big. The flat penguin stands a little further back.
-        var (x, y) = from.Weapon switch { Weapon.Pistol => (59.0, 8.6), Weapon.Sniper => (79, 12), Weapon.Gun => (70, 9.6), Weapon.Bazooka => (66, 6), _ => (45, 12) };
+        var (x, y) = from.Weapon switch { Weapon.Pistol => (59.0, 8.6), Weapon.Sniper => (79, 12), Weapon.Gun => (70, 9.6), Weapon.Bazooka => (66, 16), _ => (45, 12) };
         if (!Animal.Solid && from.Animal?.Species == Species.Penguin) x -= 7;
         return (from.Body.X + way * (x - 20) * 1.25, from.Body.Y + (28 - y) * 1.25);
     }
+
+    /// <summary>With a modern weapon: knocked over or dazed in the middle of its attack, which ends there.</summary>
+    bool Upset(Soldier from) => from.Weapon != Weapon.Own && clock < from.DazedUntil;
 
     // ---- What becomes of those who are hit ----
 
@@ -61,7 +64,8 @@ public partial class War
     IEnumerator Regain(Soldier s)
     {
         if (!strolling.Add(s)) yield break; // two walks would pull against each other
-        while (!Over && Math.Abs(s.Body.X - s.Place) > 4)
+        // Its place may lie beyond an island that got narrower.
+        while (!Over && Math.Abs(s.Body.X - Math.Clamp(s.Place, -s.Ground.Reach, s.Ground.Reach)) > 4)
         {
             if (!s.Busy && !s.Away && !s.Body.Free && !s.Body.InAir && clock >= s.DazedUntil) yield return Stroll(s, ArmyOf(s));
             yield return null;
@@ -87,18 +91,26 @@ public partial class War
     IEnumerator Bullets(Soldier from, Army own, Army enemy, Mark at, int count, double pause, bool archer = false, bool smoke = false)
     {
         yield return Raise(from, enemy);
+        if (Upset(from)) yield break;
         bool good = Hits(own, enemy, at, archer), back = !good && Parries(at);
         double way = Way(from.Body, at.Body), seconds = Time(from.Body, at.Body, smoke ? 6000 : 4200, 0.1, 0.4);
         int lucky = Random.Shared.Next(count), busy = count;
         if (!good && !back) Also(Evade(at));
-        for (int i = 0; i < count; i++) { Also(One(i == lucky)); yield return Wait(pause); }
+        for (int i = 0; i < count; i++)
+        {
+            if (Upset(from)) { busy -= count - i; break; }
+            Also(One(i == lucky));
+            yield return Wait(pause);
+        }
         while (busy > 0) yield return null;
-        if (!good && !back) yield return Laugh(at);
+        if (!good && !back && !Upset(from)) yield return Laugh(at);
 
         IEnumerator One(bool there)
         {
             var body = from.Body;
             var (x, y) = Muzzle(from, way);
+            // Nobody stands so close that a line runs back from the muzzle.
+            double start = world.Row(body.At, x), ahead = way * (world.Row(at.Body) - start);
             Flash(body, x, y);
             Case(body, x - way * 32, y);
             if (there && good && Decides(enemy, at))
@@ -111,17 +123,19 @@ public partial class War
             }
             else if (there && (good || back))
             {
-                yield return Tracer(body.At, x, y, world.Row(at.Body), at.Body.Y + 16, seconds, smoke);
+                yield return Tracer(body.At, x, y, start + way * Math.Max(14, ahead), at.Body.Y + 16, seconds, smoke);
                 if (good) Land(enemy, at, then: s => Thrown(s, way));
                 else if (There(at)) yield return Strike();
             }
             else
             {
                 // Short: it kicks up the ground at their feet. Now and then too high instead.
-                bool high = count > Pair && Chance(35);
-                double row = world.Row(at.Body) + way * (high ? R(120, 170) : -R(26, 62));
+                // With hardly any ground between them it always goes too high.
+                double gap = R(26, 62);
+                bool high = count > Pair && Chance(35) || ahead - gap < 40;
+                double row = start + way * (high ? Math.Max(0, ahead) + R(120, 170) : ahead - gap);
                 yield return Tracer(body.At, x, y, row, high ? at.Body.Tall + R(14, 34) : 2, seconds, smoke);
-                if (!high) for (int k = 0; k < 4; k++) Dot(at.Body.X - way * R(26, 62), 3, R(-40, 40), R(20, 80), R(3, 6), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.3, 0.6), 220, at: at.Body.At);
+                if (!high) for (int k = 0; k < 4; k++) Dot(row - world.Row(at.Body.At, 0) + R(-5, 5), 3, R(-40, 40), R(20, 80), R(3, 6), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.3, 0.6), 220, at: at.Body.At);
             }
             busy--;
         }
@@ -143,7 +157,8 @@ public partial class War
         Rearm(from);
         enemy.ShotAt = true; // they see the light
         yield return Aim(from, enemy, at);
-        if (Over) yield break;
+        while (from.Body.InAir && !Over) yield return null; // hit meanwhile: not in the middle of its somersault
+        if (Over || Upset(from)) yield break;
         if (Live) yield return Bullets(from, own, enemy, at, 1, 0, archer: true, smoke: true);
         else yield return Shoot(from, own, enemy, at, from.Arm, Arc(from, at, 3600, 0, 0, 0.16, 0.5), archer: true, hit: s => Both(Splat(s.Body, "#E5483F"), Thrown(s, own.Way)));
     }
@@ -156,7 +171,7 @@ public partial class War
         Actor[] stops = [.. others, at.Body];
         bool settled = false;
         Also(Shine());
-        while (!settled && !Over) yield return null;
+        while (!settled && !Over && !Upset(from)) yield return null;
 
         IEnumerator Shine()
         {
@@ -165,7 +180,7 @@ public partial class War
             double x = stops[0].X - Way(from.Body, at.Body) * 60, y = stops[0].Tall * 0.8;
             double walk = leg * stops.Length, all = walk + rest + 0.3;
             bool seen = false;
-            for (double t = 0; t < all && !Over; t += dt)
+            for (double t = 0; t < all && !Over && !Upset(from); t += dt)
             {
                 var on = stops[Math.Min(stops.Length - 1, (int)(t / leg))];
                 double calm = t < walk ? 1 : 0.25, pull = Math.Min(1, dt * 11);
@@ -197,6 +212,7 @@ public partial class War
     IEnumerator Rocket(Soldier from, Army own, Army enemy, Mark at)
     {
         yield return Raise(from, enemy);
+        if (Upset(from)) yield break;
         bool good = Hits(own, enemy, at), back = !good && Parries(at), dud = Fizzles();
         var shot = Launch(from, from.Arm, at);
         double way = shot.Face, row = world.Row(at.Body) + (good || back ? 0 : way * R(Blast + 8, Blast + 26));
@@ -274,18 +290,23 @@ public partial class War
     IEnumerator Lob(Soldier from, Army own, Army enemy, Mark at)
     {
         yield return Raise(from, enemy);
+        if (Upset(from)) yield break;
         bool good = Hits(own, enemy, at), dud = Fizzles();
         var shell = Launch(from, from.Arm, at);
         from.Animal?.Hold(null);
         double way = shell.Face;
         var ground = at.Body.At;
         // Past those it misses, but never off their island.
-        double goal = Math.Clamp(at.Body.X + way * (good ? R(-14, 8) : R(Blast + 14, Blast + 34)), -ground.Reach - 10, ground.Reach + 10);
+        double goal = at.Body.X + way * (good ? R(-14, 8) : R(Blast + 14, Blast + 34));
+        // An island may get narrower while it flies, rolls or lies there.
+        double On(double x) => Math.Clamp(x, -ground.Reach - 10, ground.Reach + 10);
+        goal = On(goal);
         yield return Fly(shell, world.Row(ground, goal - way * R(56, 76)), 0, Time(from.Body, at.Body, 1500, 0.6, 1.3), 70, way * 540);
         shell.Angle = 0;
         if (!good) Also(Evade(at));
+        goal = On(goal);
         yield return Fly(shell, world.Row(ground, goal), 0, 0.5, 6, way * 360);
-        (shell.Angle, shell.At, shell.X) = (0, ground, goal);
+        (shell.Angle, shell.At, shell.X) = (0, ground, goal = On(goal));
         if (dud) { yield return Lie(shell); yield break; }
 
         // Is it going to…?
@@ -293,6 +314,7 @@ public partial class War
         double size = shell.Size;
         for (double t = 0; t < 0.95 && !Over; t += dt)
         {
+            shell.X = goal = On(goal);
             Stare(shell, ground);
             shell.Angle = Math.Sin(t * 50) * 9;
             shell.Size = size * (1 + 0.16 * Math.Abs(Math.Sin(t * t * 14)));
@@ -442,6 +464,7 @@ public partial class War
         body.Art.Opacity = 1;
         for (int i = 0; i < 9; i++) Dot(bush.X + R(-22, 22), R(8, 40), R(-70, 70), R(20, 90), R(4, 7), Pick("#5FA035", "#74B843", "#4E8C2C"), R(0.5, 0.9), 200, at: bush.At);
         Exit(bush);
+        Also(Regain(s)); // when it has shot
     }
 
     // ---- The jetpack ----
@@ -489,7 +512,9 @@ public partial class War
                 if ((puff -= dt) < 0)
                 {
                     puff = sputters ? 0.05 : 0.08;
-                    Dot(a.X - a.Face * 21 + R(-6, 2), a.Y + 2, R(-12, 12), R(-50, -20), R(5, 9), sputters ? Pick("#5C5852", "#8E8980") : Pick("#F1EFE8", "#D3D1C7"), R(0.3, 0.6), at: a.At);
+                    // Down to the ground at most: below it is the text of the island.
+                    double life = R(0.3, 0.6), size = R(5, 9), low = Math.Max(0, a.Y - size);
+                    Dot(a.X - a.Face * 21 + R(-6, 2), a.Y + size, R(-20, 20), -Math.Min(R(20, 50), low / life), size, sputters ? Pick("#5C5852", "#8E8980") : Pick("#F1EFE8", "#D3D1C7"), life, at: a.At);
                 }
                 yield return null;
             }
