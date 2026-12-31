@@ -59,6 +59,8 @@ The animals have weapons and go to war: a yarn slingshot, a bone boomerang, a ch
 - Every island with animals joins the massive war. They prepare for it all day: a council, training, a spy, supplies and an oath, and what happens there changes the battle. A lone animal fights straw dummies.
 - Modern weapons: a pistol, a sniper with a red dot, a machine gun, a bazooka that costs two hearts and knocks over its own shooter, and a grenade that costs none but takes a turn. One rocket or grenade in ten is a dud, with a small flag in it.
 - In the massive war one army gets a helicopter and the other a tank. The army that won the supplies flies. Two hits bring the helicopter down, and its pilot comes home under a parachute.
+- With three screens or more, the first and the last are neighbours: shots, rockets and jumps leave at one outer edge and come in at the other when that is shorter. The helicopter flies over every screen, unless it is shot down first or an island has too little sky above it.
+- A sign on each island names who fights there, with a line in the colour of its army, and counts the hearts of the army.
 - Surprises: a crate from the sky or a flying saucer in the middle of a massive war, a last shot in slow motion, a jetpack, a sniper in a bush, and spies in disguise, under a cardboard box or with a drone.
 - Finishing your shift before the massive war starts it then.
 - A war waits while you are away, during quiet hours, a full-screen program or presentation, or while an island shows a reminder or question. One that is already running stops, with a truce, only for a reminder, a question or a full-screen program. Missed short wars do not pile up.
