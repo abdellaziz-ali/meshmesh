@@ -268,7 +268,7 @@ public static class WindowStyles
 /// <summary>All the screens as one row, the animals that live there, and the clock that moves them.</summary>
 public partial class World
 {
-    class Particle { public required UIElement Art; public required Spot At; public double X, Y, Vx, Vy, Pull, Life, Age, Low; }
+    class Particle { public required UIElement Art; public required Spot At; public double X, Y, Vx, Vy, Pull, Life, Age, Low; public bool Said; }
     record Plan(string Name, Pet[] Cast, bool Trip, Func<Act> Make);
 
     public readonly List<Spot> Spots = [];
@@ -649,6 +649,45 @@ public partial class World
         art.IsHitTestVisible = false;
         at.Front.Children.Add(art);
         particles.Add(new Particle { At = at, Art = art, X = x, Y = y, Vx = vx, Vy = vy, Life = life, Pull = pull, Low = y < 4 ? -500 : 0 });
+    }
+
+    /// <summary>Words over a head. They cover no other words, no sign and no helicopter as long as there is room higher up or beside it.</summary>
+    public void Speak(Spot at, TextBlock words, double x, double y, double vx, double vy, double life)
+    {
+        words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = words.DesiredSize;
+        y = Math.Min(y, at.Headroom);
+        Rect[] taken = [.. particles.Where(p => p.At == at && p.Said).Select(p => new Rect(p.X, Math.Min(p.Y, at.Headroom) - p.Art.DesiredSize.Height, p.Art.DesiredSize.Width, p.Art.DesiredSize.Height)),
+            .. Signs(at, null), .. actors.OfType<Copter>().Where(c => c.At == at).Select(c => new Rect(c.X - c.W / 2 * c.Size, c.Y, c.W * c.Size, c.H * c.Size))];
+        foreach (double aside in (double[])[0, 30, -30, 60, -60, 90, -90])
+        {
+            var place = new Rect(x + aside, y - size.Height, size.Width, size.Height);
+            if (place.Left < -at.Middle || place.Right > at.Area.Width - at.Middle || Above(place, taken, at.Headroom, vy * life) is not { } free) continue;
+            (x, y) = (place.X, free + size.Height);
+            break;
+        }
+        int before = particles.Count;
+        Emit(at, words, x, y, vx, vy, life, 0);
+        if (particles.Count > before) particles[^1].Said = true;
+    }
+
+    /// <summary>The signs on a platform that can be seen now and keep their place.</summary>
+    /// <param name="but">Leave this one out.</param>
+    public IEnumerable<Rect> Signs(Spot at, Sign? but, bool all = true) =>
+        actors.OfType<Sign>().Where(s => s != but && s.At == at && (all || s.Fixed) && s.Art.Opacity > 0).Select(s => s.Place);
+
+    /// <summary>The lowest free height from here up, for something that may rise a little more. Null when the screen ends before.</summary>
+    public static double? Above(Rect place, IReadOnlyCollection<Rect> taken, double top, double rise = 0)
+    {
+        while (true)
+        {
+            double y = place.Y;
+            foreach (var r in taken)
+                if (place.Left < r.Right && r.Left < place.Right && y < r.Bottom && r.Top < y + place.Height + rise) y = r.Bottom + 1;
+            if (y + place.Height > top + 0.01) return null;
+            if (y == place.Y) return y;
+            place.Y = y;
+        }
     }
 
     void MoveParticles()

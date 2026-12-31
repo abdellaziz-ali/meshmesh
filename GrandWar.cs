@@ -114,24 +114,27 @@ public partial class War
 
         IEnumerator Title(Spot at)
         {
-            // Near the top of the screen there is room for the title or for the score, not for both.
-            bool low = at.Headroom < 160;
-            double most = low ? 1.3 : 1.7;
-            var sign = Enter(new Sign(words, 260), at: at);
+            double most = at.Headroom < 160 ? 1.3 : 1.7, side = 0;
+            var sign = Enter(new Sign(words, 260) { Fixed = true }, at: at);
             for (double t = 0; t < 2.4; t += dt)
             {
                 sign.Size = most * Math.Min(1, 0.3 + t * 3);
                 sign.Y = Math.Min(130, at.Headroom - sign.H * most - 1);
-                Fade(low ? 0 : 1);
+                // A helicopter pushes it aside, also one that is still on the ground.
+                double goal = 0;
+                foreach (var m in new[] { left, right }.Select(a => a?.Ride?.Body).OfType<Copter>().Where(m => m.At == at))
+                {
+                    double apart = (m.W * m.Size + sign.Place.Width) / 2 + 6;
+                    if (Math.Abs(m.X) >= apart) continue;
+                    if (side == 0) side = m.X > 0 ? -1 : 1;
+                    goal = m.X + side * apart;
+                }
+                double half = sign.Place.Width / 2;
+                goal = Math.Clamp(goal, half - at.Middle, Math.Max(half - at.Middle, at.Area.Width - at.Middle - half));
+                sign.X = t == 0 ? goal : sign.X + Math.Clamp(goal - sign.X, -1400 * dt, 1400 * dt);
                 yield return null;
             }
-            Fade(1);
             Exit(sign);
-
-            void Fade(double seen)
-            {
-                foreach (var score in scores.Values.SelectMany(s => s).Where(s => s.At == at)) score.Art.Opacity = seen;
-            }
         }
     }
 

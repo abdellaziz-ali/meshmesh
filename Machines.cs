@@ -105,7 +105,7 @@ public class Tank : Machine
     /// <summary>1 right after a shot. The barrel comes forward again by itself.</summary>
     public double Kick;
 
-    public Tank(Side side, Finish finish) : base(Wide, High, 7, 62, 37, -200, 16)
+    public Tank(Side side, Finish finish) : base(Wide, High, 12, 62, 37, -200, 16)
     {
         Draw.TankBack(Art, finish);
         Front.Art.Put(Draw.Barrel(finish), 0, 0).RenderTransform = barrel;
