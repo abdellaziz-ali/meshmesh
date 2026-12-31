@@ -162,7 +162,7 @@ public partial class War
         miss.Landed = true;
         if (back && There(at)) { yield return KnockBack(shot, from, own, at, arm); yield break; }
         Splash(shot, arm);
-        if (good) Land(enemy, at, hearts, hit); else yield return Laugh(at);
+        if (good) Land(enemy, at, hearts, hit, from); else yield return Laugh(at);
     }
 
     void Splash(Actor shot, Arm arm)
@@ -172,12 +172,14 @@ public partial class War
     }
 
     /// <summary>The effect of a hit on a soldier or on the fort.</summary>
-    void Land(Army enemy, Mark at, int hearts = 1, Func<Soldier, IEnumerator>? then = null)
+    /// <param name="by">Who hit. A golden helmet doubles the hearts that this hit costs, once.</param>
+    void Land(Army enemy, Mark at, int hearts = 1, Func<Soldier, IEnumerator>? then = null, Soldier? by = null)
     {
         if (Over) return;
         if (massive) Also(Bang(at.Body));
         if (at.Who is null) { Batter(enemy, at.Body); return; }
         if (!There(at)) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
+        if (hearts > 0 && by is { Golden: true }) { hearts *= 2; Ungild(by); }
         Hurt(enemy, hearts);
         Also(Ouch(at.Who));
         if (then is not null) Also(then(at.Who));
@@ -235,7 +237,7 @@ public partial class War
         Say(lion.Body, "خد!", Amber);
         yield return Fly(shot, world.Row(from.Body), 14, Time(lion.Body, from.Body, 1900, 0.45, 1), 40, -shot.Face * 720);
         Splash(shot, arm);
-        if (Chance(50)) Land(own, new Mark(from.Body, from)); else Say(from.Body, "يا ساتر!", Green);
+        if (Chance(50)) Land(own, new Mark(from.Body, from), by: lion.Who); else Say(from.Body, "يا ساتر!", Green);
     }
 
     /// <summary>Several small ones, and one heart in all.</summary>
@@ -267,7 +269,7 @@ public partial class War
             {
                 for (int k = 0; k < 3; k++) Dot(shot.X, shot.Y + 5, R(-60, 60), R(0, 70), R(2.5, 4.5), arm.Splash, 0.6, 220, at: shot.At);
                 Exit(shot);
-                if (there && good) Land(enemy, at);
+                if (there && good) Land(enemy, at, by: from);
                 if (there && eats) Also(Snack(at.Who!));
             }
             busy--;
@@ -340,14 +342,14 @@ public partial class War
         yield return Fly(shot, world.Row(at.Body) + (good || back ? 0 : way * 44), good || back ? 16 : 34, seconds, 26, way * 720);
         miss.Landed = true;
         if (back && There(at)) { yield return KnockBack(shot, from, own, at, arm); yield break; }
-        if (good) Land(enemy, at);
+        if (good) Land(enemy, at, by: from);
         else
         {
             Say(at.Body, at.Who is null ? "؟" : "فشلت", Green);
             if (Chance(30) && clock >= enemy.SmokeUntil)
             {
                 yield return Fly(shot, world.Row(at.Body), 20, 0.25, 6, -way * 360);
-                Land(enemy, at);
+                Land(enemy, at, by: from);
             }
         }
         yield return Fly(shot, world.Row(from.Body) + way * 14, 18, seconds, 40, -way * 720);
@@ -408,7 +410,7 @@ public partial class War
         if (good)
         {
             Say(body, Pick("هوبا!", "خد دي!"), Amber);
-            Land(enemy, at);
+            Land(enemy, at, by: from);
         }
         else if (!Over) Say(at.Body, at.Who is null ? "؟" : "ماجتش", Green);
         yield return Wait(0.3);
@@ -518,7 +520,7 @@ public partial class War
             yield return null;
         }
         from.Body.Angle = 0;
-        if (good) Land(enemy, at); else yield return Laugh(at);
+        if (good) Land(enemy, at, by: from); else yield return Laugh(at);
         while (wet > 0 && Washes() && !Over) { Push(); yield return null; }
 
         bool Washes() => good && arrived && wet < 15 && at.Who?.Animal is not null && There(at);

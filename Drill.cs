@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace AttendanceIsland;
 
 /// <summary>One preparation for the massive war. What it changes was decided before; the scene shows it.</summary>
-public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) : Act(world, cast)
+public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit, Ruse? wish = null) : Act(world, cast)
 {
     /// <summary>The part of an army that stands on one island, or on one half of it. The first one leads.</summary>
     class Camp
@@ -26,6 +26,8 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
         /// <summary>A place so far from the outer end. On an island of its own, a group of this length is in the middle.</summary>
         public double Place(double far, double length) => -Front * (Half ? Spot.Reach : Math.Min(Spot.Reach, length / 2)) + Front * far;
     }
+
+    readonly Ruse ruse = wish ?? kit.Spy(Random.Shared);
 
     public Moment Moment => moment;
     public Edge Edge => edge;
@@ -53,6 +55,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
             x.Hold(null);
             x.Angle = 0;
             x.Sleeping = false;
+            x.Art.Opacity = 1;
         }
     }
 
@@ -62,9 +65,8 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
         foreach (var p in Cast) if (p.Animal.At != p.Home) yield return Ride(p.Animal, p.Home, 140);
         var (left, right) = world.Armies();
         camps = [.. Pitch(Side.Left, left), .. Pitch(Side.Right, right)];
-        // The one closest to the enemy first, as in the war: it will be the general there.
-        Equip(Side.Left, left.Pets.Reverse());
-        Equip(Side.Right, right.Pets);
+        Equip(camps.Where(c => c.Side == Side.Left).Reverse());
+        Equip(camps.Where(c => c.Side == Side.Right));
         yield return moment switch
         {
             Moment.Council => Council(),
@@ -80,11 +82,17 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
         yield return Wait(0.3);
     }
 
-    /// <summary>Everybody gets a weapon, by the rules of the war. The oath comes after the training, so its sniper is there.</summary>
-    void Equip(Side side, IEnumerable<Pet> army)
+    /// <summary>
+    /// Everybody of an army gets a weapon, by the rules of the war. The oath comes after the training, so its sniper is there.
+    /// With both kinds of weapons, those who lead keep their own: first the one on the island at the front.
+    /// </summary>
+    void Equip(IEnumerable<Camp> army)
     {
-        Animal[] all = [.. army.Select(p => p.Animal)];
-        var weapons = kit.Deal(all.Length, sniper: moment == Moment.Oath && edge.Aim == side, Random.Shared);
+        Camp[] own = [.. army];
+        Actor[] others = [.. own.SelectMany(c => c.Others)];
+        Random.Shared.Shuffle(others);
+        Animal[] all = [.. own.Select(c => c.Chief).Concat(others).OfType<Animal>()];
+        var weapons = kit.Deal(all.Length, sniper: moment == Moment.Oath && edge.Aim == own[0].Side, Random.Shared).OrderBy(w => w != Weapon.Own);
         foreach (var (x, weapon) in all.Zip(weapons)) arms[x] = Armory.Of(weapon, x.Species, kit.Finish);
     }
 
@@ -405,50 +413,15 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
         yield return Each(c => Line(c, Length(c), first, step));
         // They look the other way.
         foreach (var x in goal.All) x.Face = -goal.Front;
-        double at = goal.Place(Length(goal), Length(goal));
+        double at = goal.Place(Length(goal), Length(goal)), back = spy.X, way = home.Front;
+        var guard = goal.All[^1];
+        if (ruse == Ruse.Drone) { yield return ByDrone(); yield break; }
+
         var table = Enter(new Actor(50, 27, 9, Draw.MapTable), at, -27, goal.Spot);
         Also(Rise(table));
         Also(Talk(home.Chief, home.Chief == spy ? "هجيب خطتهم!" : "هات لنا خطتهم!"));
         yield return Wait(1);
-        Poof(spy);
-        spy.Dress(Draw.Disguise);
-        yield return Jump(spy, 100);
-        yield return Wait(0.6);
-
-        double back = spy.X, way = home.Front;
-        yield return Sneak(goal.Spot, at - way * 30);
-        spy.Face = way;
-        // Somebody nearly notices.
-        var guard = goal.All[^1];
-        guard.Face = goal.Front;
-        Say(guard, "!", Amber);
-        yield return Wait(0.3);
-        yield return Talk(guard, guard is Animal ? "مين حضرتك؟" : "...؟", 1.3);
-        yield return Talk(spy, "أنا عم حسن بتاع الجرايد", 1.6);
-        if (!caught)
-        {
-            guard.Face = -goal.Front;
-            Say(guard, "أهلًا", Green);
-            yield return Wait(0.7);
-            yield return Shake(spy, 0.4, 6, 24);
-            spy.Hold(Scroll);
-            Say(spy, "هههه", Amber);
-            Also(Sink(table));
-        }
-        else
-        {
-            foreach (var x in goal.All) x.Face = goal.Front;
-            Also(Talk(goal.Chief, "جاسوس!", 1.6));
-            if (guard is not Animal) yield return Topple(guard, goal.Front);
-            else yield return Together(goal.All.Select(x => Jump(x, 110)));
-            spy.Dress(null);
-            spy.Hold(Draw.Tangle);
-            Burst(spy, 10, 90, Pink);
-            Say(spy, "!", Red);
-            yield return Shake(spy, 0.8, 13, 32);
-            foreach (var x in goal.All) Say(x, "هاهاها", Green);
-        }
-        yield return Sneak(home.Spot, back);
+        yield return ruse == Ruse.Box ? UnderBox() : InDisguise();
         if (guard is not Animal) guard.Angle = 0;
         spy.Face = home.Chief == spy ? home.Front : Math.Sign(home.Chief.X - spy.X);
         if (!caught)
@@ -472,11 +445,252 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) :
             Also(Sink(table));
         }
 
+        IEnumerator InDisguise()
+        {
+            Poof(spy);
+            spy.Dress(Draw.Disguise);
+            yield return Jump(spy, 100);
+            yield return Wait(0.6);
+            yield return Sneak(goal.Spot, at - way * 30);
+            spy.Face = way;
+            // Somebody nearly notices.
+            guard.Face = goal.Front;
+            Say(guard, "!", Amber);
+            yield return Wait(0.3);
+            yield return Talk(guard, guard is Animal ? "مين حضرتك؟" : "...؟", 1.3);
+            yield return Talk(spy, "أنا عم حسن بتاع الجرايد", 1.6);
+            if (!caught)
+            {
+                guard.Face = -goal.Front;
+                Say(guard, "أهلًا", Green);
+                yield return Wait(0.7);
+                yield return Shake(spy, 0.4, 6, 24);
+                spy.Hold(Scroll);
+                Say(spy, "هههه", Amber);
+                Also(Sink(table));
+            }
+            else
+            {
+                foreach (var x in goal.All) x.Face = goal.Front;
+                Also(Talk(goal.Chief, "جاسوس!", 1.6));
+                yield return Alarm();
+                spy.Dress(null);
+                yield return Bind();
+            }
+            yield return Sneak(home.Spot, back);
+        }
+
+        // A box that walks. Whenever the guard turns round it is only a box.
+        IEnumerator UnderBox()
+        {
+            var box = Enter(new Carton(), spy.X, 0, home.Spot);
+            for (double high = Math.Min(80, home.Spot.Headroom - box.H - 2), t = 0; t < 0.35; t += dt) { box.Y = high * (1 - t / 0.35); yield return null; }
+            bool under = true;
+            spy.Art.Opacity = 0;
+            for (int i = 0; i < 6; i++) Dot(spy.X + R(-26, 18), 3, R(-50, 50), R(4, 20), R(5, 9), Pick("#D3D1C7", "#F1EFE8"), R(0.3, 0.6), at: spy.At);
+            Also(Cover());
+            yield return Talk(box, "محدش هيشوفني", 1.1);
+            if (spy.At != goal.Spot) yield return Ride(spy, goal.Spot, 90);
+            double from = spy.X, end = at - way * 34;
+            for (int leg = 1; leg <= 3; leg++)
+            {
+                yield return Sneak(goal.Spot, from + (end - from) * leg / 3, 1.1);
+                if (leg == 3) break;
+                box.Still = true;
+                guard.Face = Math.Sign(box.X - guard.X) is var side && side != 0 ? side : goal.Front;
+                Say(guard, "؟", Amber);
+                yield return Wait(0.45);
+                if (leg == 1) yield return Talk(guard, guard is Animal ? "صندوق؟" : "...؟", 0.8);
+                // A shrug.
+                Say(guard, guard is Animal ? Pick("عادي", "يلا مش مهم") : "...", Blue);
+                yield return Shake(guard, 0.35, 7, 18);
+                guard.Face = -goal.Front;
+                yield return Wait(0.2);
+                box.Still = false;
+            }
+            if (!caught)
+            {
+                yield return Shake(box, 0.5, 5, 30);
+                Say(box, "هههه", Amber);
+                Also(Sink(table));
+                yield return Sneak(home.Spot, back, 2.4);
+                Off();
+                spy.Hold(Scroll);
+                Also(Sink(box));
+                yield return Jump(spy, 100);
+                yield break;
+            }
+            foreach (var x in goal.All) x.Face = goal.Front;
+            Also(Talk(goal.Chief, "الصندوق بيتحرك!", 1.6));
+            yield return Alarm();
+            Off();
+            Also(Away());
+            yield return Bind();
+            yield return Sneak(home.Spot, back);
+
+            IEnumerator Cover()
+            {
+                while (under)
+                {
+                    (box.At, box.X, box.Y, box.Free, box.Moving) = (spy.At, spy.X, spy.Y, spy.Free, spy.Moving);
+                    yield return null;
+                }
+            }
+
+            void Off()
+            {
+                (under, box.Free, box.Empty, spy.Art.Opacity) = (false, false, true, 1);
+                Poof(spy);
+            }
+
+            // Over everybody, and gone.
+            IEnumerator Away()
+            {
+                yield return Fly(box, world.Row(box) - way * 70, Math.Min(40, box.At.Headroom - box.H), 0.5, 40, -way * 300);
+                for (double t = 0; t < 0.3; t += dt) { box.X -= way * 90 * dt; box.Angle -= way * 500 * dt; box.Art.Opacity = 1 - t / 0.3; yield return null; }
+                Exit(box);
+            }
+        }
+
+        // The spy stays at home and steers.
+        IEnumerator ByDrone()
+        {
+            foreach (var x in goal.All.OfType<Animal>()) x.Dress(Draw.Helmet);
+            // A dummy has a bucket for a helmet, and today one more on top.
+            var cap = guard is Animal ? null : Enter(new Actor(34, 17, 10, Draw.LooseHelmet) { Floating = true, Size = 0.9 }, guard.X, 0, goal.Spot);
+            var drone = Enter(new Drone(kit.Finish), spy.X + way * 40, 0, home.Spot);
+            double high = 0, row = world.Row(drone), lean = 0;
+            bool flying = true;
+            Also(Hum());
+            if (cap is not null) Also(Sit());
+            spy.Face = way;
+            spy.Hold(Draw.Remote);
+            Poof(drone);
+            Also(Talk(home.Chief, home.Chief == spy ? "هجيب خوذتهم!" : "هات لنا خوذتهم!", 1.5));
+            yield return Wait(0.9);
+            yield return To(row, 48, 0.7);
+            Say(drone, "بزززز", Blue);
+            yield return To(world.Row(guard) - way * 6, guard.Tall + 22, Trip(2));
+
+            // Somebody nearly notices.
+            Say(drone, "بزززز", Blue);
+            yield return Wait(0.35);
+            guard.Face = goal.Front;
+            Also(To(row - way * 40, guard.Tall + 46, 0.35)); // out of sight, it thinks
+            yield return Talk(guard, guard is Animal ? "إيه الزن ده؟" : "...؟", 1.3);
+            yield return Talk(guard, guard is Animal ? "ناموسة..." : "...", 0.9);
+            guard.Face = -goal.Front;
+            yield return Wait(0.3);
+            if (!caught)
+            {
+                yield return To(world.Row(guard), guard.Tall - 10, 0.7);
+                yield return Wait(0.25);
+                drone.Load = Draw.LooseHelmet;
+                if (guard is Animal bare) bare.Dress(null);
+                if (cap is not null) { Exit(cap); cap = null; }
+                yield return To(row, guard.Tall + 34, 0.45);
+                Say(guard, guard is Animal ? "الجو برد؟" : "...؟", Blue);
+                Also(Shake(guard, 0.5, 7, 20));
+                yield return Wait(0.5);
+                yield return To(world.Row(home.Chief), home.Chief.Tall + 24, Trip(2));
+                // It fits.
+                yield return To(row, home.Chief.Tall - 10, 0.5);
+                drone.Load = null;
+                (home.Chief as Animal)?.Dress(Draw.Helmet);
+                Say(spy, "هههه", Amber);
+                Also(To(world.Row(home.Spot, back) + way * 40, 52, 0.6));
+                yield return Together(home.All.Select(x => Jump(x, 90)));
+                yield return Talk(home.Chief, "إحنا اللي هنضرب الأول!", 2);
+            }
+            else
+            {
+                foreach (var x in goal.All) x.Face = goal.Front;
+                Also(Talk(goal.Chief, "درون!", 1.3));
+                yield return To(row, guard.Tall + 30, 0.3);
+                var yarn = Enter(new Actor(15, 15, 33, Draw.Yarn) { Free = true, Floating = true }, guard.X, guard.Tall * 0.6, guard.At);
+                yarn.Art.IsHitTestVisible = false;
+                Also(Shake(guard, 0.3, 18, 28));
+                yield return Fly(yarn, row, drone.Y + 18, 0.4, 16, 540);
+                Exit(yarn);
+                drone.Tie();
+                Burst(drone, 10, 90, Pink);
+                Say(drone, "!!", Red);
+                lean = 1;
+                foreach (var x in goal.All) Say(x, "هاهاها", Green);
+                yield return To(row, guard.Tall + 12, 0.6);
+                yield return To(world.Row(home.Spot, back) + way * 40, 44, Trip(2.4));
+                yield return To(row, 0, 0.35);
+                (flying, drone.Angle) = (false, way * 14);
+                Poof(drone);
+                Say(home.Chief, "يا فضيحتنا", Red);
+                Also(Shake(spy, 1.2, 10, 26));
+                yield return Wait(0.5);
+                yield return Talk(goal.Chief, "إحنا اللي هنضرب الأول!", 2);
+            }
+            flying = false;
+            if (!caught) yield return To(row, 0, 0.4);
+            drone.Free = false; // so it sinks behind the island
+            Also(Sink(drone));
+            if (cap is not null) Also(Sink(cap));
+
+            // So long that it can be followed with the eyes, however far it is.
+            double Trip(double least) => Math.Clamp(Math.Abs(home.Spot.Offset + home.Spot.Middle - goal.Spot.Offset - goal.Spot.Middle) / 800, least, 3.2);
+
+            // Never through the top of the screen.
+            IEnumerator Hum()
+            {
+                for (double t = 0; flying; t += dt)
+                {
+                    world.MoveTo(drone, row + (lean > 0 ? Math.Sin(t * 13) * 5 : 0));
+                    drone.Size = Math.Clamp((drone.At.Headroom - 24) / 90, 0.75, 1);
+                    drone.Y = Math.Min(high + (high > 8 ? Math.Sin(t * 8) * 2 : 0), drone.At.Headroom - drone.H * drone.Size - 1);
+                    drone.Angle = lean > 0 ? Math.Sin(t * 15) * 20 : lean * 60 + Math.Sin(t * 5) * 3;
+                    yield return null;
+                }
+            }
+
+            IEnumerator To(double there, double y, double seconds)
+            {
+                double x0 = row, y0 = high;
+                for (double t = 0; t < seconds; t += dt)
+                {
+                    double part = t / seconds, soft = part * part * (3 - 2 * part);
+                    (row, high) = (x0 + (there - x0) * soft, y0 + (y - y0) * soft);
+                    if (!flying) drone.Y = high;
+                    yield return null;
+                }
+                (row, high) = (there, y);
+                if (!flying) drone.Y = high;
+            }
+
+            IEnumerator Sit()
+            {
+                while (cap is { } on) { (on.X, on.Y, on.Angle, on.Face) = (guard.X, guard.Y + guard.Tall - 8, guard.Angle, guard.Face); yield return null; }
+            }
+        }
+
+        // ---- What the disguise and the box share ----
+
+        IEnumerator Alarm()
+        {
+            if (guard is not Animal) yield return Topple(guard, goal.Front);
+            else yield return Together(goal.All.Select(x => Jump(x, 110)));
+        }
+
+        IEnumerator Bind()
+        {
+            spy.Hold(Draw.Tangle);
+            Burst(spy, 10, 90, Pink);
+            Say(spy, "!", Red);
+            yield return Shake(spy, 0.8, 13, 32);
+            foreach (var x in goal.All) Say(x, "هاهاها", Green);
+        }
+
         // Along the platform on tiptoe.
-        IEnumerator Sneak(Spot to, double x)
+        IEnumerator Sneak(Spot to, double x, double seconds = 3)
         {
             if (spy.At != to) yield return Ride(spy, to, 70);
-            double pace = Math.Max(40, Math.Abs(x - spy.X) / 3);
+            double pace = Math.Max(40, Math.Abs(x - spy.X) / seconds);
             for (int walk = ++spy.Walks; walk == spy.Walks && !Go(spy, x, pace * (0.6 + 1.2 * Math.Abs(Math.Sin(clock * 5))));) yield return null;
         }
     }

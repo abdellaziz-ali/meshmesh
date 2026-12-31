@@ -50,6 +50,7 @@ public partial class War
         BattleBegan?.Invoke();
         yield return Challenge(one, two);
         yield return Plot(one, two);
+        yield return Interlude(one, two);
         yield return Finale(one, two);
         yield return Triumph(beaten == one ? two : one, beaten!);
     }
@@ -250,6 +251,7 @@ public partial class War
     IEnumerator Triumph(Army winners, Army losers)
     {
         var hero = winners.General.Animal!;
+        foreach (var s in winners.All.Concat(losers.All)) Ungild(s);
         foreach (var flag in banners[losers]) flag.White = true;
         yield return Surrender(winners, losers);
         Announce("كسب جيش " + hero.Name + "!");

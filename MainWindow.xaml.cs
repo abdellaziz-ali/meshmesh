@@ -259,24 +259,25 @@ public partial class MainWindow : Window
     public void PlayScene(int scene) => world?.SceneMenu(1).ElementAtOrDefault(scene).Play?.Invoke();
 
     /// <summary>"short" or "massive". "short:Ambush-Siege" gives the plans of the left and the right army, and
-    /// "massive:Ambush-Siege-Left-Right-Left" also who strikes first, who has more hearts and who aims better.</summary>
+    /// "massive:Ambush-Siege-Left-Right-Left" also who strikes first, who has more hearts and who aims better.
+    /// "massive:Airdrop" or "massive:Saucer" brings that surprise.</summary>
     public void StartWar(string order)
     {
         var parts = order.Split(':', '-');
         if (parts[0] is not ("short" or "massive")) return;
         this.order = null;
         T? Of<T>(int i) where T : struct => Enum.TryParse(parts.ElementAtOrDefault(i), true, out T found) ? found : null;
-        Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive),
+        Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive, Surprise: Of<Surprise>(1)),
             new Edge { Left = Of<Tactic>(1), Right = Of<Tactic>(2), First = Of<Side>(3), Stock = Of<Side>(4), Aim = Of<Side>(5) });
     }
 
     /// <summary>A preparation at once, only to look at it: nothing of it is remembered.</summary>
-    public void Rehearse(Moment moment)
+    /// <param name="ruse">How the spying is done. By lot when it is left out.</param>
+    public void Rehearse(Moment moment, Ruse? ruse = null)
     {
         order = null;
         if (world is null) return;
-        world.Kit = hub.Config.War.Kit;
-        world.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
+        world.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared), ruse);
     }
 
     // ---- Wars ----
@@ -294,13 +295,7 @@ public partial class MainWindow : Window
         order = null;
     }
 
-    /// <summary>With the weapons that are chosen now.</summary>
-    void Muster(Call call, Edge edge, int? island = null, bool atOnce = false)
-    {
-        if (world is null) return;
-        world.Kit = hub.Config.War.Kit;
-        world.Muster(call, edge, island, atOnce);
-    }
+    void Muster(Call call, Edge edge, int? island = null, bool atOnce = false) => world?.Muster(call, edge, island, atOnce);
 
     /// <summary>An island needs the user, or a full-screen program runs.</summary>
     bool Unwelcome => Celebration.Unwelcome || world?.Views.Any(v => v.Mood == Mood.Alert) == true;
