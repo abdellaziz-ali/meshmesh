@@ -105,15 +105,20 @@ public static class Armory
         };
     }
 
-    // Plain ones for now, told apart by their length and thickness.
     static Arm Make(Weapon weapon, Finish finish)
     {
-        var (length, thick) = weapon switch { Weapon.Pistol => (14.0, 5.0), Weapon.Sniper => (34, 4), Weapon.Gun => (24, 7), Weapon.Bazooka => (28, 11), _ => (10, 10) };
-        return new(c =>
+        bool toy = finish == Finish.Toy;
+        return weapon switch
         {
-            c.Line("M 40,14 L 36,22", finish.Choose("#4E8FE0", Draw.Black), 3.4);
-            c.Box(36, 14 - thick, length, thick, finish.Choose("#FF9A3D", Draw.Olive), 2).Stroke = Draw.Paint(finish.Choose("#A8480E", Draw.OliveLine));
-        }, c => c.Oval(0, 0, 8, 8, finish.Choose("#FFCF3A", Draw.Black)), 8, 8, "#FFCF3A");
+            Weapon.Pistol => toy ? new(In(Draw.Pistol), Draw.Cork, 10, 8, "#D9A56A") : new(In(Draw.Pistol), Draw.Bullet, 13, 6, "#FFD23F"),
+            Weapon.Sniper => toy ? new(In(Draw.Sniper), Draw.Tomato, 12, 12, "#EE4B3C") : new(In(Draw.Sniper), Draw.Bullet, 13, 6, "#FFD23F"),
+            Weapon.Gun => toy ? new(In(Draw.MachineGun), Draw.Popcorn, 11, 10, "#FFF0BE") : new(In(Draw.MachineGun), Draw.Bullet, 13, 6, "#FFD23F"),
+            Weapon.Bazooka => toy ? new(In(Draw.Bazooka), Draw.Watermelon, 16, 16, "#F2526A") : new(In(Draw.Bazooka), Draw.Rocket, 26, 13, "#F47B20"),
+            Weapon.Grenade => toy ? new(In(Draw.Grenade), Draw.PaintedEgg, 13, 15, "#FFFFFF") : new(In(Draw.Grenade), Draw.RoundGrenade, 13, 16, "#F47B20"),
+            _ => throw new ArgumentOutOfRangeException(nameof(weapon)),
+        };
+
+        Action<Canvas> In(Action<Canvas, Finish> draw) => c => draw(c, finish);
     }
 
     /// <summary>The spear stands aslant in the paw. In the air it lies flat, its pole in the middle of the box and the ribbon below.</summary>

@@ -30,6 +30,8 @@ public partial class War
 
     static int Load(Soldier from) => from.Animal?.Species switch
     {
+        _ when from.Weapon == Weapon.Pistol => Pair,
+        _ when from.Weapon == Weapon.Gun => Salvo,
         _ when from.Weapon != Weapon.Own => 1,
         Species.Lion => 0,
         Species.Squirrel => 3,
