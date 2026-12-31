@@ -468,6 +468,13 @@ foreach (var arsenal in new[] { Arsenal.Both, Arsenal.Modern })
 }
 Check("funny weapons only: a spy in disguise", true, Enumerable.Range(0, 500).All(seed => new Kit(Arsenal.Own, Finish.Toy).Spy(new Random(seed)) == Ruse.Disguise));
 
+// Who gets the helicopter in a massive war.
+Side?[] Flyers(Side? stock, bool lone = false) => [.. Enumerable.Range(0, 500).Select(seed => Kit.Flyer(new Edge { Stock = stock }, lone, new Random(seed))).Distinct().Order()];
+Check("who won the supplies flies", (true, true), (Flyers(Side.Left).SequenceEqual([Side.Left]), Flyers(Side.Right).SequenceEqual([Side.Right])));
+Check("without supplies it is drawn by lot", true, Flyers(null).SequenceEqual([Side.Left, Side.Right]));
+Check("fairly", true, Enumerable.Range(0, 1000).Count(seed => Kit.Flyer(new Edge(), false, new Random(seed)) == Side.Left) is > 400 and < 600);
+Check("a lone animal always flies", true, new Side?[] { null, Side.Left, Side.Right }.All(s => Flyers(s, lone: true).SequenceEqual([Side.Left])));
+
 Check("both kinds in bright colours at first", (Arsenal.Both, Finish.Toy, new Kit(Arsenal.Both, Finish.Toy)), (new WarChoices().Weapons, new WarChoices().Finish, new WarChoices().Kit));
 foreach (var (name, chosenKit) in new[] {
     ("an old file", ""),

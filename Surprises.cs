@@ -316,10 +316,18 @@ public partial class War
     /// <summary>It borrows a general's helmet. For once both armies agree.</summary>
     IEnumerator Visit(Army one, Army two)
     {
-        var host = straw || Chance(50) ? one : two;
+        // Either general, unless only one of them has a clear head. Straw is never asked.
+        Army[] hosts = [];
+        for (double t = 0; t < 1.5; t += dt)
+        {
+            hosts = [.. new[] { one, two }.Where(a => a.General.Animal is not null && Ready(a.General))];
+            if (hosts.Length > 0) break;
+            yield return null;
+        }
+        if (hosts.Length == 0) yield break;
+        var host = Pick(hosts);
         var guest = host == one ? two : one;
-        var general = host.General;
-        if (!Ready(general) || general.Animal is not { } x) yield break;
+        var x = host.General.Animal!;
         // Everybody stands still and looks.
         Soldier[] all = [.. host.All.Concat(guest.All).Where(Ready)];
         foreach (var s in all) { s.Busy = true; s.Body.Walks++; }

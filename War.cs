@@ -23,6 +23,8 @@ class Soldier(Actor body, Animal? animal, Weapon weapon, Arm arm)
     public bool Away;
     /// <summary>It wears the golden helmet: its next hit counts double.</summary>
     public bool Golden;
+    /// <summary>In a vehicle, or on the way to it.</summary>
+    public bool Rides;
 }
 
 /// <summary>One side of a war. Its soldiers may stand on several islands.</summary>
@@ -40,6 +42,8 @@ class Army(Side side, List<Soldier> all, int full)
     public Actor? Fort;
     public int FortHits;
     public double SmokeUntil;
+    /// <summary>Its helicopter or its tank, also when that is gone again.</summary>
+    public Ride? Ride;
 
     /// <summary>1 when the enemy is to the right.</summary>
     public double Way => Side == Side.Left ? 1 : -1;
@@ -101,6 +105,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
             x.Hold(null);
             x.Dress(clothes[x]);
             (x.Angle, x.Size, x.Puff, x.Sleeping, x.Art.Opacity) = (0, 1, 1, false, 1);
+            Machine.Release(x);
             p.House.Lived = false;
         }
     }
@@ -119,6 +124,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
             foreach (var army in new[] { left, right })
             {
                 if (army?.Fort is { } fort) Poof(fort);
+                if (army?.Ride is { } ride) Abandon(ride);
                 foreach (var s in army?.All.Where(s => s.Animal is null) ?? []) Poof(s.Body);
             }
             Run(Peace());
@@ -142,7 +148,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
             var home = world.Roaming ? x.At : p.Home;
             // Its lane there, also while it is on a wider or a narrower island.
             double lane = p.Mates == 1 ? 0 : home.Reach * ((2 * p.Index + 1.0) / p.Mates - 1);
-            if (x.Free || x.At != home) yield return Leap(x, home, lane);
+            if (Aloft(x)) yield return Chute(x, home, lane);
+            else if (x.Free || x.At != home) yield return Leap(x, home, lane);
             else
             {
                 while (x.InAir) yield return null;

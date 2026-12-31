@@ -56,6 +56,8 @@ public partial class War
         var who = Anyone(enemy, from);
         var at = own.Besieging && enemy.Fort is { } fort ? new Mark(fort, null) : new Mark(who.Body, who);
         var arm = from.Arm;
+        if (at.Who is not null && Tempting(enemy, from, who) is { } ride) return ShootAt(from, own, enemy, ride);
+        if (who.Rides && at.Who is not null) return Lost(from, who); // nobody shoots at a parachute, or at somebody who pushes
         if (from.Animal is null) return Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 60, 360));
         return from.Weapon switch
         {
@@ -176,7 +178,7 @@ public partial class War
     void Land(Army enemy, Mark at, Soldier? by, int hearts = 1, Func<Soldier, IEnumerator>? then = null)
     {
         if (Over) return;
-        if (massive) Also(Bang(at.Body));
+        if (massive && at.Who is not { Rides: true }) Also(Bang(at.Body));
         if (at.Who is null) { Batter(enemy, at.Body); return; }
         if (!There(at)) { Say(at.Body, "هوب!", Green); return; } // it is not there any more
         if (hearts > 0 && by is { Golden: true }) { hearts *= 2; Ungild(by); }
@@ -198,6 +200,7 @@ public partial class War
 
     void Batter(Army army, Actor fort)
     {
+        if (army.Ride is { } ride && ride.Body == fort) { Strike(ride); return; }
         if (army.Fort != fort) return; // it fell already
         Also(Shake(fort, 0.4, 7, 40));
         if (++army.FortHits < 4) return;
@@ -364,7 +367,7 @@ public partial class War
         yield return Shake(from.Body, 0.3, 10, 25);
         Say(from.Body, "اختفوا!", Blue);
         own.SmokeUntil = clock + lasts;
-        foreach (var s in own.All) foreach (int side in new[] { -1, 1 }) Also(Cloud(s, side));
+        foreach (var s in own.All.Where(s => !s.Rides)) foreach (int side in new[] { -1, 1 }) Also(Cloud(s, side));
         yield return Wait(0.8);
 
         IEnumerator Cloud(Soldier s, int side)
