@@ -106,11 +106,11 @@ public partial class War
         if (clock >= s.DazedUntil) Rearm(s);
     }
 
-    /// <summary>Everybody's sky has room for a few shots only. A vehicle goes before the soldiers.</summary>
+    /// <summary>Everybody's sky has room for a few shots only. A vehicle goes before the soldiers. While the shot that decides is on its way it flies on, but holds its fire.</summary>
     IEnumerator Room(Ride ride, Func<IEnumerator> shoot)
     {
         waiting++;
-        while (flying >= Crowd && !Over && ride.Hits < Enough) { Sway(ride); yield return null; }
+        while ((flying >= Crowd || last) && !Over && ride.Hits < Enough) { Sway(ride); yield return null; }
         waiting--;
         if (Over || ride.Hits >= Enough) yield break; // too late for this one
         flying++;
@@ -394,7 +394,7 @@ public partial class War
         yield return Leap(body, ground, Hands(0));
         foreach (var s in own.All.Where(s => s.Ground == ground && s.Animal is not null && Ready(s) && !s.Body.InAir).Take(Over ? 0 : 2))
         {
-            s.Busy = true;
+            s.Busy = s.Pushes = true;
             crew.Add(s);
             Also(March(s.Body, Hands(crew.Count - 1), 0.5));
         }
@@ -428,7 +428,7 @@ public partial class War
         Remove(tank);
         foreach (var s in crew)
         {
-            if (s.Rides) Dismiss(own, s); else s.Busy = false;
+            if (s.Rides) Dismiss(own, s); else s.Busy = s.Pushes = false;
             if (!Over && clock >= s.DazedUntil) Also(Stroll(s, own));
         }
         riding--;
@@ -524,24 +524,33 @@ public partial class War
             for (int i = 0; i < 2; i++) { Say(from.Body, i == 0 ? "انزل هنا!" : "عالية أوي!", Red); yield return Jump(from.Body, 150); }
             yield break;
         }
+        if (from.Weapon != Weapon.Own) { yield return Hunt(from, own, enemy, ride); yield break; }
         yield return Raise(from, enemy);
         // One alone in the air is everybody's target, so each of them hits less often.
-        bool good = !ride.Flies || Chance(enemy.All.Count == 1 ? 28 : 62);
+        bool good = Reached(enemy, ride);
         var shot = Launch(from, from.Arm, at);
         if (from is { Weapon: Weapon.Own, Animal.Species: Species.Dog or Species.Panda }) from.Animal.Hold(null); // it threw what it had
         double way = shot.Face;
         yield return Seek(shot, at, good ? 0 : way * R(60, 90), good ? 0 : 34, Time(from.Body, ride.Body, 1500, 0.5, 1.1), 24, 480);
         if (good && ride.Out) { Splash(shot, from.Arm); Land(enemy, at, from); yield break; }
-        // Past it, and gone.
+        yield return Past(shot);
+        if (ride.Out) Say(ride.Crew.Body, Pick("هاها", "ولا الهوا"), Green);
+    }
+
+    /// <summary>A tank cannot be missed.</summary>
+    static bool Reached(Army enemy, Ride ride, int odds = 62) => !ride.Flies || Chance(enemy.All.Count == 1 ? 28 : odds);
+
+    /// <summary>Beside its target, and gone.</summary>
+    IEnumerator Past(Actor shot)
+    {
         for (double t = 0; t < 0.4; t += dt)
         {
-            shot.X += way * 260 * dt;
+            shot.X += shot.Face * 260 * dt;
             shot.Y = Math.Max(0, Math.Min(shot.Y + (60 - 500 * t) * dt, shot.At.Headroom - shot.H * shot.Size - 2));
             shot.Art.Opacity = 1 - t / 0.4;
             yield return null;
         }
         Exit(shot);
-        if (ride.Out) Say(ride.Crew.Body, Pick("هاها", "ولا الهوا"), Green);
     }
 
     /// <summary>The only enemy is climbing in, floating home or pushing its tank: they let it be for a moment.</summary>

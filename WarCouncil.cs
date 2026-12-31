@@ -160,8 +160,9 @@ public partial class War
         if (Over) return;
         // Hay never wins from an animal, and nobody falls before the last act.
         bool lone = straw && army == left;
-        army.Hearts = Math.Max(lone || early ? 1 : 0, army.Hearts - hearts);
-        if (army.Hearts == 0 || sudden && !lone) beaten = army;
+        // While the last shot is on its way nothing else decides.
+        army.Hearts = Math.Max(lone || early || last ? 1 : 0, army.Hearts - hearts);
+        if (army.Hearts == 0 || sudden && !lone && !last) beaten = army;
         Count(army);
     }
 }

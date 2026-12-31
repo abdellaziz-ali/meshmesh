@@ -25,6 +25,10 @@ class Soldier(Actor body, Animal? animal, Weapon weapon, Arm arm)
     public bool Golden;
     /// <summary>In a vehicle, or on the way to it.</summary>
     public bool Rides;
+    /// <summary>It helps to push the tank away.</summary>
+    public bool Pushes;
+    /// <summary>Nothing throws it over, and nobody counts on it.</summary>
+    public bool Manning => Rides || Pushes;
 }
 
 /// <summary>One side of a war. Its soldiers may stand on several islands.</summary>
@@ -214,13 +218,13 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
     {
         for (double t = 0; !Over; t += dt)
         {
-            if (t > longest && !sudden)
+            if (t > longest && !sudden && !last)
             {
                 if (straw) beaten = two;
                 else if (one.Hearts != two.Hearts) beaten = one.Hearts < two.Hearts ? one : two;
                 else { sudden = true; Say(one.General.Body, "آخر ضربة!", Red); }
             }
-            if (t > longest + Decider) beaten ??= two;
+            if (t > longest + Decider && !last) beaten ??= two;
             yield return null;
         }
         // Whoever is still on enemy ground comes home first.
@@ -248,7 +252,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
     /// <summary>Everybody gets its turn.</summary>
     Soldier? Next(Army own) => own.All.Where(Ready).OrderBy(s => s.Turns).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
 
-    bool Ready(Soldier s) => !s.Busy && !s.Body.Free && clock >= s.DazedUntil;
+    bool Ready(Soldier s) => !last && !s.Busy && !s.Body.Free && clock >= s.DazedUntil;
 
     /// <summary>These attack at the same time.</summary>
     IEnumerator Together(IEnumerable<Soldier> who, Army own, Army enemy)
@@ -310,7 +314,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
         var body = s.Body;
         s.Busy = true;
         var pet = Cast.FirstOrDefault(p => p.Animal == s.Animal && p.Home == s.Ground);
-        if (s.Animal is null)
+        if (s.Weapon == Weapon.Sniper) yield return Lurk(s, own);
+        else if (s.Animal is null)
         {
             for (; own.Hidden && body.Y > -24; body.Y -= 70 * dt) yield return null;
             while (own.Hidden) { body.Angle = Math.Sin(clock * 5) * 3; yield return null; }
@@ -357,6 +362,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
             yield return Wait(0.6);
             enemy.ShotAt = true;
             var body = own.General.Body;
+            while (massive && kit.Modern && flying >= Crowd && !Over) yield return null; // a burst may fill the sky
             var pillow = Enter(new Actor(20, 14, 16, Pillow) { Free = true, Floating = true }, body.X + own.Way * 16, 18, body.At);
             Also(Shake(body, 0.3, 10, 25));
             flying++;
@@ -404,7 +410,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
             // The wrong place: behind everybody.
             var far = Anyone(enemy, raider);
             raider.Busy = raider.Away = true;
-            yield return Leap(raider.Body, far.Ground, own.Way * far.Ground.Reach);
+            double wrong = own.Way * far.Ground.Reach;
+            yield return kit.Modern ? Soar(raider.Body, far.Ground, wrong, broken: true) : Leap(raider.Body, far.Ground, wrong);
             for (int i = 0; i < 2; i++) { Say(raider.Body, i == 0 ? "أنا فين؟" : "؟", Blue); yield return Wait(0.6); raider.Body.Face = -raider.Body.Face; }
             Say(far.Body, "هههه", Amber);
             yield return Leap(raider.Body, raider.Ground, raider.Place);
@@ -420,7 +427,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
 
         IEnumerator Strike()
         {
-            yield return Sally(raider, own, enemy, new Mark(target.Body, target), Chance(80));
+            yield return Sally(raider, own, enemy, new Mark(target.Body, target), Chance(80), jet: kit.Modern);
             raider.Busy = false;
         }
     }

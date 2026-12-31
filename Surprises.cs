@@ -12,10 +12,14 @@ public partial class War
     IEnumerator Interlude(Army one, Army two)
     {
         if ((wish ?? Kit.Between(kit, Random.Shared)) is not { } surprise) yield break;
+        // A dud or a bush would stand in the way of it.
+        while (leftovers > 0) yield return null;
+        visited = true;
         // Whoever is still in the middle of something may finish it, but nobody is waited for long.
         Soldier[] all = [.. one.All, .. two.All];
         for (double t = 0; t < 1.2 && !all.All(Ready); t += dt) yield return null;
         yield return surprise == Surprise.Airdrop ? Airdrop(one, two) : Visit(one, two);
+        visited = false;
     }
 
     /// <summary>The golden helmet did its work, or the battle is over: an ordinary one again.</summary>
@@ -441,10 +445,16 @@ public partial class War
             var mark = new Mark(saucer, null);
             s.Body.Face = Way(s.Body, saucer) is var way && way != 0 ? way : s.Body.Face;
             yield return Shake(s.Body, 0.2, 8, 30);
+            if (s.Weapon != Weapon.Own) { yield return Salute(s, saucer); Hit(); yield break; }
             var shot = Launch(s, s.Arm, mark);
             shot.Art.IsHitTestVisible = false;
             yield return Fly(shot, world.Row(saucer) + R(-22, 22), saucer.Y + 14 * size, Time(s.Body, saucer, 1500, 0.5, 1.2), 24, shot.Face * 360);
             Splash(shot, s.Arm);
+            Hit();
+        }
+
+        void Hit()
+        {
             Also(Bang(saucer));
             jolt = Math.Min(1.4, jolt + 0.7);
             flying--;
