@@ -121,10 +121,10 @@ public partial class War
                 sign.Size = most * Math.Min(1, 0.3 + t * 3);
                 sign.Y = Math.Min(130, at.Headroom - sign.H * most - 1);
                 // A helicopter pushes it aside, also one that is still on the ground.
-                double half = sign.Place.Width / 2, least = half - at.Middle, last = Math.Max(least, at.Area.Width - at.Middle - half);
+                double half = sign.Place.Width / 2, least = half - at.Middle, last = Math.Max(least, at.Area.Width - at.Middle - half), home = Math.Clamp(0, least, last);
                 var copters = new[] { left, right }.Select(a => a?.Ride?.Body).OfType<Copter>().Where(m => m.At == at && m.Art.Parent is not null).Select(m => (m.X, Apart: m.W * m.Size / 2 + half + 6)).ToArray();
                 bool Free(double x) => copters.All(m => Math.Abs(x - m.X) >= m.Apart - 0.1);
-                double goal = Free(0) ? 0 : copters.SelectMany(m => new[] { m.X - m.Apart, m.X + m.Apart }).Where(x => x >= least && x <= last && Free(x)).OrderBy(x => Math.Abs(x - sign.X)).FirstOrDefault();
+                double goal = Free(home) ? home : copters.SelectMany(m => new[] { m.X - m.Apart, m.X + m.Apart, least, last }).Where(x => x >= least && x <= last && Free(x)).OrderBy(x => Math.Abs(x - sign.X)).FirstOrDefault(home);
                 sign.X = t == 0 ? goal : sign.X + Math.Clamp(goal - sign.X, -1400 * dt, 1400 * dt);
                 yield return null;
             }
