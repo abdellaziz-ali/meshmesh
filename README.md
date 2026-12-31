@@ -53,12 +53,17 @@ It hides when there is nothing to measure or while the island asks something. Tu
 
 ## Wars
 
-The animals have weapons and go to war: a yarn slingshot, a bone boomerang, a cheese cannon, a carrot missile, a wooden sword, an elephant's water cannon and more, each animal its own. No blood and no sound: a hit gives stars and a funny word, and everyone makes up at the end.
+The animals have weapons and go to war: a yarn slingshot, a bone boomerang, a cheese cannon, a carrot missile, a wooden sword, an elephant's water cannon and more, each animal its own, and modern ones that any of them can hold. No blood and no sound: a hit gives stars, a somersault or a sooty face and a funny word, and everyone makes up at the end.
 
 - Four wars a day, spread over your working hours: three short ones and a massive one. A general picks a plan (ambush, siege or surprise attack) and the battle follows it.
 - Every island with animals joins the massive war. They prepare for it all day: a council, training, a spy, supplies and an oath, and what happens there changes the battle. A lone animal fights straw dummies.
+- Modern weapons: a pistol, a sniper with a red dot, a machine gun, a bazooka that costs two hearts and knocks over its own shooter, and a grenade that costs none but takes a turn. One rocket or grenade in ten is a dud, with a small flag in it.
+- In the massive war one army gets a helicopter and the other a tank. The army that won the supplies flies. Two hits bring the helicopter down, and its pilot comes home under a parachute.
+- Surprises: a crate from the sky or a flying saucer in the middle of a massive war, a last shot in slow motion, a jetpack, a sniper in a bush, and spies in disguise, under a cardboard box or with a drone.
 - Finishing your shift before the massive war starts it then.
 - A war waits while you are away, during quiet hours, a full-screen program or presentation, or while an island shows a reminder or question. One that is already running stops, with a truce, only for a reminder, a question or a full-screen program. Missed short wars do not pile up.
+- الأسلحة chooses their weapons: الاتنين (both, as it comes), أسلحتهم المضحكة (only their own, without vehicles and surprises) or أسلحة حديثة (only modern ones).
+- شكل الأسلحة chooses the look of all of them: ألوان فاقعة (bright toys that shoot corks, popcorn and melons, as it comes) or عسكري (black and olive, with bullets, rockets and explosions). What a hit does is the same. Both choices count from the next war or preparation.
 - Turn them off, choose 1 to 12 a day and how many are massive, or try one, under الحرب. You can also start one from an island's menu (شغّل مشهد). There are no wars while the animals are hidden or Windows animations are off.
 
 ## Weather
@@ -127,7 +132,7 @@ Build: `dotnet publish AttendanceIsland.csproj -c Release -o app`
 Portable: `dotnet publish AttendanceIsland.csproj -p:PublishProfile=Portable` (makes `portable/AttendanceIsland.exe`)
 Test: `dotnet run --project tests`
 
-Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--war short` or `--war massive` starts a war at once (`--war massive:Airdrop` or `massive:Saucer` with that surprise), `--war Council`, `Training`, `Spying`, `Supplies` or `Oath` plays that preparation (`Spying:Disguise`, `Spying:Box` or `Spying:Drone` in that way), `--arms` lets the animals of the main island stand still with their weapons (`--arms army Pistol` shows one weapon in the military look), `--gallery <address>` uses another gallery.
+Options: `--autostart` starts it with Windows, `--update` installs a newer version at once, `--data <folder>` uses separate data, `--play <n>` opens with scene n of the main island, `--party Fireworks` or `--party Explosion` celebrates at once, `--war short` or `--war massive` starts a war at once (`--war massive:Airdrop` or `massive:Saucer` with that surprise, `short:Ambush-Siege` with these plans, of `Ambush`, `Siege` and `Raid`), `--war Council`, `Training`, `Spying`, `Supplies` or `Oath` plays that preparation (`Spying:Disguise`, `Spying:Box` or `Spying:Drone` in that way), `--arms` lets the animals of the main island stand still with their weapons (`--arms army Pistol` shows one weapon in the military look; the others are `Sniper`, `Gun`, `Bazooka` and `Grenade`), `--gallery <address>` uses another gallery.
 
 ## The gallery service
 
