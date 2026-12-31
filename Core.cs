@@ -160,6 +160,8 @@ public class State
     public List<Session> Sessions { get; set; } = [];
     /// <summary>The last version that was installed by itself. It is not tried twice.</summary>
     public string? TriedUpdate { get; set; }
+    /// <summary>The wars of the day. Null before the first war day.</summary>
+    public WarDay? War { get; set => field = value is { Began.Year: > 1 } ? value : null; } // no beginning: no day
 }
 
 public class Attendance(State state, Settings settings)

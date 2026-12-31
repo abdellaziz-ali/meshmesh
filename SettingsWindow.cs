@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
     readonly Action<Blast, string, bool> celebrate;
     readonly Updater updater;
     readonly Action install;
+    readonly Action<bool> war;
     readonly ResourceDictionary styles = Styles();
     readonly StackPanel page = new() { Margin = new Thickness(20, 16, 20, 16) };
     readonly ScrollViewer scroll;
@@ -40,9 +41,9 @@ public partial class SettingsWindow : Window
     int filter; // the reminders of one island, or 0 for all
     Reminder? draft, editing;
 
-    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate, Updater updater, Action install)
+    public SettingsWindow(Hub hub, int screens, Action<Blast, string, bool> celebrate, Updater updater, Action install, Action<bool> war)
     {
-        (this.hub, this.screens, this.celebrate, this.updater, this.install) = (hub, screens, celebrate, updater, install);
+        (this.hub, this.screens, this.celebrate, this.updater, this.install, this.war) = (hub, screens, celebrate, updater, install, war);
         updater.Changed += ShowUpdate;
         Closed += (_, _) => updater.Changed -= ShowUpdate;
         Title = "إعدادات Attendance Island";
@@ -51,7 +52,7 @@ public partial class SettingsWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true; // or an island would cover it
         Resources = styles;
-        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("البروفايلات", Profiles), .. Gallery.Open ? new (string, Action)[] { ("المشاركة", Sharing) } : [], ("عام", General)];
+        pages = [("الويدجتس", Widgets), ("التذكيرات", Reminders), ("الحضور", AttendancePage), ("الاحتفال", PartyPage), ("الحرب", WarPage), ("البروفايلات", Profiles), .. Gallery.Open ? new (string, Action)[] { ("المشاركة", Sharing) } : [], ("عام", General)];
 
         var side = new StackPanel { Width = 150, Margin = new Thickness(0, 12, 0, 0) };
         for (int i = 0; i < pages.Length; i++)
@@ -73,7 +74,7 @@ public partial class SettingsWindow : Window
 
         scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var body = new DockPanel();
-        var edge = new Border { Background = Brushes.White, BorderBrush = Draw.Paint(Edge), BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
+        var edge = new Border { Background = Brushes.White, BorderBrush = Draw.Paint(AttendanceIsland.Look.Edge), BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
         DockPanel.SetDock(edge, Dock.Left);
         DockPanel.SetDock(foot, Dock.Bottom);
         body.Children.Add(edge);
@@ -228,7 +229,7 @@ public partial class SettingsWindow : Window
             var remove = Button("✕", () => Change(() => w.Pets.Remove(pet), refill: true)).Named("شيل " + pet.Name);
             (remove.Padding, remove.Margin) = (new Thickness(7, 3, 7, 3), new Thickness(0));
             chip.Children.Add(remove);
-            animals.Children.Add(new Border { Background = Draw.Paint("#F7F9FB"), BorderBrush = Draw.Paint(Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 3, 8, 3), Child = chip });
+            animals.Children.Add(new Border { Background = Draw.Paint("#F7F9FB"), BorderBrush = Draw.Paint(AttendanceIsland.Look.Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 3, 8, 3), Child = chip });
         }
         if (w.Pets.Count < WidgetConfig.MostPets)
             animals.Children.Add(Button("+ ضيف حيوان", () => Change(() =>
@@ -487,7 +488,7 @@ public partial class SettingsWindow : Window
             hub.Config.Profiles.Add(copy);
             hub.Config.Active = hub.Config.Profiles.Count - 1;
         }, refill: true), main: true)));
-        Add(Card(Title("نقل الإعدادات"), Note("الملف فيه البروفايلات والاحتفال وساعات الهدوء. مفيهوش اسمك ولا QID ولا المدينة ولا السجل ولا التذكيرات."),
+        Add(Card(Title("نقل الإعدادات"), Note("الملف فيه البروفايلات والاحتفال وساعات الهدوء والحرب. مفيهوش اسمك ولا QID ولا المدينة ولا السجل ولا التذكيرات."),
             Row(Button("تصدير", Export), Button("استيراد", Import))));
     }
 

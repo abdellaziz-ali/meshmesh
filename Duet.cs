@@ -77,11 +77,10 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
 
     IEnumerator Spider()
     {
-        var clothes = a.Outfit;
         Tag(a);
         yield return Shake(a, 0.6, 7, 45);
         Poof(a);
-        a.Dress(Draw.SpiderSuit);
+        Costume(a, Draw.SpiderSuit);
         yield return Jump(a, 132, flip: true);
         yield return Wait(0.4);
         if (!two) yield return Travel(SwingTo);
@@ -95,7 +94,7 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
         }
         yield return Wait(0.5);
         Poof(a);
-        a.Dress(clothes);
+        OwnClothes(a);
         yield return Jump(a, 110);
     }
 
@@ -286,8 +285,7 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
         var (winners, losers) = lives[ours] > 0 ? (ours, theirs) : (theirs, ours);
         losers[0].Hold(Draw.WhiteFlag);
         yield return Wait(0.5);
-        var clothes = winners[0].Outfit;
-        winners[0].Dress(Draw.Crown);
+        Costume(winners[0], Draw.Crown);
         for (int i = 0; i < 2; i++)
         {
             Burst(winners[0], 12, 110, Pink, Amber, Green, Blue);
@@ -300,7 +298,7 @@ public class Duet(World world, Pet[] cast, bool two, Duet.Piece piece) : Act(wor
         for (int i = 0; i < 3; i++) { Say(Pick(winners), "♥", Pink); yield return Wait(0.3); Say(Pick(losers), "♥", Pink); yield return Wait(0.4); }
         Also(Sink(fortA));
         yield return Sink(fortB);
-        winners[0].Dress(clothes);
+        OwnClothes(winners[0]);
 
         IEnumerator Attack(Animal[] from, Animal[] to)
         {

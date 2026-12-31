@@ -268,7 +268,7 @@ public static class WindowStyles
 /// <summary>All the screens as one row, the animals that live there, and the clock that moves them.</summary>
 public partial class World
 {
-    class Particle { public required UIElement Art; public required Spot At; public double X, Y, Vx, Vy, Pull, Life, Age, Low; }
+    class Particle { public required UIElement Art; public required Spot At; public double X, Y, Vx, Vy, Pull, Life, Age, Low; public bool Said; }
     record Plan(string Name, Pet[] Cast, bool Trip, Func<Act> Make);
 
     public readonly List<Spot> Spots = [];
@@ -350,6 +350,12 @@ public partial class World
         return menu;
     }
 
+    /// <summary>The animals of the main island show their weapons until the program closes.</summary>
+    public void ShowArms(Weapon weapon, Finish finish)
+    {
+        if (Living(Home) is { Length: > 0 } mates) Begin(new Plan("", mates, false, () => new Group(this, mates, g => g.Arms(weapon, finish))));
+    }
+
     /// <summary>For each animal of one island, everybody it can trade places with.</summary>
     public List<(string Name, List<(string Name, Action Play)> With)> TradeMenu(int island) =>
         [.. pets.Where(p => p.Home.Island.Id == island && pets.Count > 1).Select(p => (p.Animal.Name, pets.Where(o => o != p)
@@ -371,6 +377,7 @@ public partial class World
         if (i < 0 || j < 0) return; // the choices changed meanwhile, and the world is about to be made again
         (one[i], two[j]) = (b.Choice, a.Choice);
         Pet.Exchange(a, b);
+        CallOff(); // a war that is planned counts on them where they were
         a.House.Raise = b.House.Raise = 0;
         foreach (var spot in new[] { a.Home, b.Home })
         {
@@ -477,7 +484,7 @@ public partial class World
         foreach (var a in actors) { a.Moving = false; a.Fall(Dt); }
 
         foreach (var p in pets) if (!Busy(p)) p.Step(plans.Any(plan => plan.Cast.Contains(p)));
-        foreach (var act in acts.ToList()) if (!act.Advance()) End(act);
+        foreach (var act in acts.ToList()) if (!act.Advance()) End(act, played: act is not War { Truced: true });
         foreach (var plan in plans.ToList()) if (plan.Cast.All(p => p.Waiting && !Busy(p))) Begin(plan);
         if (!away) Schedule();
 
@@ -561,7 +568,11 @@ public partial class World
     {
         plans.RemoveAll(p => p.Cast.Any(plan.Cast.Contains));
         Interrupt(plan.Cast);
-        foreach (var p in plan.Cast) p.ClearStage();
+        foreach (var p in plan.Cast)
+        {
+            if (p.Animal.Free) p.Settle(goHome: true); // it was in the air on its own
+            p.ClearStage();
+        }
         var act = plan.Make();
         acts.Add(act);
         act.Start();
@@ -573,7 +584,7 @@ public partial class World
         foreach (var act in acts.Where(a => who.Any(a.Has)).ToList()) End(act);
     }
 
-    void End(Act act)
+    void End(Act act, bool played = false)
     {
         acts.Remove(act);
         if (act.Trip) nextTrip = Clock + 35 + Random.Shared.NextDouble() * 40;
@@ -582,6 +593,7 @@ public partial class World
         // Then hear what happened meanwhile.
         foreach (var p in act.Cast) { p.Settle(); Tell(p); }
         RestOrWake();
+        if (OfWar(act)) Ended?.Invoke(act, played);
     }
 
     // ---- Places. "Row" x runs across all screens as if they stood side by side. ----
@@ -589,6 +601,28 @@ public partial class World
     public double Row(Spot at, double x) => at.Offset + at.Middle + x;
     public double Row(Actor a) => Row(a.At, a.X);
     public Spot SpotAt(double row) => Spots.LastOrDefault(s => row >= s.Offset) ?? Spots[0];
+
+    /// <summary>All screens side by side.</summary>
+    public double Whole => Spots[^1].Offset + Spots[^1].Area.Width;
+    /// <summary>The screens as a ring: what leaves the last one comes in at the first.</summary>
+    public double Wrap(double row) => row - Math.Floor(row / Whole) * Whole;
+    /// <summary>How many screens it is from one to the other on a ring.</summary>
+    public int Apart(Spot a, Spot b)
+    {
+        int k = Math.Abs(Spots.IndexOf(a) - Spots.IndexOf(b));
+        return Math.Min(k, Spots.Count - k);
+    }
+    /// <summary>The same place on a ring, as seen from there: before the first screen or after the last one when fewer screens lie between that way.</summary>
+    public double Nearest(double from, double row)
+    {
+        double whole = Whole;
+        // Outside already: such a way round was chosen before, or it is a miss that leaves the last screen.
+        if (Spots.Count < 3 || row < 0 || row >= whole) return row;
+        double turn = Math.Floor(from / whole) * whole;
+        int i = Spots.IndexOf(SpotAt(from - turn)), j = Spots.IndexOf(SpotAt(row)), k = Math.Abs(i - j);
+        return turn + (Spots.Count - k < k ? row + (j > i ? -whole : whole) : row);
+    }
+
     public void MoveTo(Actor a, double row)
     {
         a.At = SpotAt(row);
@@ -637,6 +671,45 @@ public partial class World
         art.IsHitTestVisible = false;
         at.Front.Children.Add(art);
         particles.Add(new Particle { At = at, Art = art, X = x, Y = y, Vx = vx, Vy = vy, Life = life, Pull = pull, Low = y < 4 ? -500 : 0 });
+    }
+
+    /// <summary>Words over a head. They cover no other words, no sign and no helicopter as long as there is room higher up or beside it.</summary>
+    public void Speak(Spot at, TextBlock words, double x, double y, double vx, double vy, double life)
+    {
+        words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = words.DesiredSize;
+        y = Math.Min(y, at.Headroom);
+        Rect[] taken = [.. particles.Where(p => p.At == at && p.Said).Select(p => new Rect(p.X, Math.Min(p.Y, at.Headroom) - p.Art.DesiredSize.Height, p.Art.DesiredSize.Width, p.Art.DesiredSize.Height)),
+            .. Signs(at).Select(s => s.Place), .. actors.OfType<Copter>().Where(c => c.At == at).Select(c => new Rect(c.X - c.W / 2 * c.Size, c.Y, c.W * c.Size, c.H * c.Size))];
+        // The free place that is nearest to the head.
+        double nearest = double.PositiveInfinity, x0 = x, y0 = y;
+        foreach (double aside in (double[])[0, 30, -30, 60, -60, 90, -90])
+        {
+            var place = new Rect(x0 + aside, y0 - size.Height, size.Width, size.Height);
+            if (place.Left < -at.Middle || place.Right > at.Area.Width - at.Middle || Above(place, taken, at.Headroom, vy * life) is not { } free) continue;
+            double far = Math.Abs(aside) + free - place.Y;
+            if (far < nearest) (nearest, x, y) = (far, place.X, free + size.Height);
+        }
+        int before = particles.Count;
+        Emit(at, words, x, y, vx, vy, life, 0);
+        if (particles.Count > before) particles[^1].Said = true;
+    }
+
+    /// <summary>The signs on a platform that can be seen now.</summary>
+    public IEnumerable<Sign> Signs(Spot at) => actors.OfType<Sign>().Where(s => s.At == at && s.Art.Opacity > 0);
+
+    /// <summary>The lowest free height from here up, for something that may rise a little more. Null when the screen ends before.</summary>
+    public static double? Above(Rect place, IReadOnlyCollection<Rect> taken, double top, double rise = 0)
+    {
+        while (true)
+        {
+            double y = place.Y;
+            foreach (var r in taken)
+                if (place.Left < r.Right && r.Left < place.Right && y < r.Bottom && r.Top < y + place.Height + rise) y = r.Bottom + 1;
+            if (y + place.Height > top + 0.01) return null;
+            if (y == place.Y) return y;
+            place.Y = y;
+        }
     }
 
     void MoveParticles()

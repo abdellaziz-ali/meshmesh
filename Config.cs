@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AttendanceIsland;
 
@@ -105,6 +106,7 @@ public class Config
     public bool HideFromCapture { get; set; } = true;
     public Party Party { get; set; } = new();
     public Quiet Quiet { get; set; } = new();
+    public WarChoices War { get; set; } = new();
     /// <summary>Look for new versions once a day and install them while nobody is at the computer.</summary>
     public bool AutoUpdate { get; set; } = true;
     /// <summary>For the real weather only. Never exported.</summary>
@@ -131,6 +133,10 @@ public class Config
         Party.Blast = Known(Party.Blast);
         Party.From = Known(Party.From);
         Quiet ??= new();
+        War ??= new();
+        War.PerDay = Math.Clamp(War.PerDay, 1, WarChoices.Most);
+        War.Massive = Math.Clamp(War.Massive, 1, War.PerDay);
+        (War.Weapons, War.Finish) = (Known(War.Weapons), Known(War.Finish));
         City = Short(City, 60);
         foreach (var p in Profiles)
         {
@@ -180,6 +186,21 @@ public class Config
         }
         catch (JsonException) { return null; }
     }
+}
+
+/// <summary>A choice kept by its name. One that this version does not know becomes the default, where others make the whole file count as damaged.</summary>
+public class KnownName<T> : JsonConverter<T> where T : struct, Enum
+{
+    public override bool HandleNull => true;
+
+    public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String && Enum.TryParse(reader.GetString(), true, out T value) && Enum.IsDefined(value)) return value;
+        reader.Skip(); // also over a whole list or object
+        return default;
+    }
+
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }
 
 /// <summary>The choices as version 1.0 kept them, inside state.json.</summary>

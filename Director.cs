@@ -18,6 +18,8 @@ public abstract class Director(World world)
     readonly Stack<IEnumerator> script = new();
     readonly List<Stack<IEnumerator>> side = [];
     readonly List<Actor> props = [];
+    /// <summary>The own clothes of everybody in a costume.</summary>
+    readonly Dictionary<Animal, Action<Canvas>?> own = [];
 
     protected double dt => world.Dt;
     protected double clock => world.Clock;
@@ -36,9 +38,22 @@ public abstract class Director(World world)
         side.Clear();
         foreach (var a in props) world.Remove(a);
         props.Clear();
+        foreach (var x in own.Keys.ToList()) OwnClothes(x);
     }
 
-    public bool Advance()
+    /// <summary>Clothes for this scene only. However the scene ends, the animal gets its own back.</summary>
+    protected void Costume(Animal x, Action<Canvas> draw)
+    {
+        own.TryAdd(x, x.Outfit);
+        x.Dress(draw);
+    }
+
+    protected void OwnClothes(Animal x)
+    {
+        if (own.Remove(x, out var clothes)) x.Dress(clothes);
+    }
+
+    public virtual bool Advance()
     {
         bool running = Advance(script);
         side.RemoveAll(s => !Advance(s));
@@ -82,7 +97,7 @@ public abstract class Director(World world)
         world.Emit(at ?? Here, art, x, y, vx, vy, life, pull);
 
     protected void Say(Actor who, string text, string color) =>
-        Emit(Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.Tall * who.Size + 13, who.Face * 4, 5, 1.3, 0, who.At);
+        world.Speak(who.At, Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.Tall * who.Size + 13, who.Face * 4, 5, 1.3);
 
     protected void Dot(double x, double y, double vx, double vy, double size, string color, double life, double pull = 0, bool hollow = false, Spot? at = null) =>
         Emit(new Ellipse { Width = size, Height = size, Fill = hollow ? null : Draw.Paint(color), Stroke = Draw.Paint(color), StrokeThickness = 1 }, x, y, vx, vy, life, pull, at);
@@ -161,18 +176,30 @@ public abstract class Director(World world)
         a.Angle = 0;
     }
 
+    /// <summary>The screens are a ring here: what leaves the last one comes in at the first.</summary>
+    protected virtual bool Ring => false;
+
+    /// <summary>A place across all screens, as the shortest way from there leads to it.</summary>
+    protected double Toward(double from, double row) => Ring ? world.Nearest(from, row) : row;
+
+    /// <summary>How far it is to the right, or less than 0 to the left.</summary>
+    protected double Gap(Actor from, Actor to) => Toward(world.Row(from), world.Row(to)) - world.Row(from);
+
+    protected void MoveTo(Actor a, double row) => world.MoveTo(a, Ring ? world.Wrap(row) : row);
+
     /// <summary>Travel in an arc to any place on any screen. It hangs in the air until Land.</summary>
     protected IEnumerator Fly(Actor a, double row, double y, double seconds, double height = 0, double spin = 0)
     {
         double x0 = world.Row(a), y0 = a.Y, angle = a.Angle;
+        row = Toward(x0, row);
         a.Free = a.Floating = a.Airborne = true;
         if (Math.Abs(row - x0) > 1) a.Face = Math.Sign(row - x0);
-        double room = Math.Min(a.At.Headroom, world.SpotAt(row).Headroom) - a.Tall - 10;
+        double room = Math.Min(a.At.Headroom, world.SpotAt(Ring ? world.Wrap(row) : row).Headroom) - a.Tall - 10;
         height = Math.Clamp(room - Math.Max(y0, y), 0, height);
         for (double t = dt; ; t += dt)
         {
             double part = Math.Min(1, t / seconds);
-            world.MoveTo(a, x0 + (row - x0) * part);
+            MoveTo(a, x0 + (row - x0) * part);
             a.Y = y0 + (y - y0) * part + 4 * height * part * (1 - part);
             a.Angle = angle + spin * part;
             if (part >= 1) break;

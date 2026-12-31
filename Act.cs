@@ -5,7 +5,7 @@ using System.Windows.Shapes;
 namespace AttendanceIsland;
 
 /// <summary>A scene that several animals share. While it runs, it alone moves them.</summary>
-public abstract class Act(World world, Pet[] cast) : Director(world)
+public abstract partial class Act(World world, Pet[] cast) : Director(world)
 {
     public Pet[] Cast => cast;
     /// <summary>It involves more than one screen.</summary>
@@ -16,7 +16,7 @@ public abstract class Act(World world, Pet[] cast) : Director(world)
     public void Start() => Run(Play());
     protected abstract IEnumerator Play();
 
-    protected double Way(Actor from, Actor to) => Math.Sign(world.Row(to) - world.Row(from));
+    protected double Way(Actor from, Actor to) => Math.Sign(Gap(from, to));
 
     protected IEnumerator Both(IEnumerator one, IEnumerator two)
     {
@@ -31,6 +31,23 @@ public abstract class Act(World world, Pet[] cast) : Director(world)
     {
         yield return Wait(seconds);
         yield return then;
+    }
+
+    /// <summary>What must be read is a sign: small letters may be dropped when many things fly.</summary>
+    protected IEnumerator Talk(Actor who, string text, double seconds = 1.7)
+    {
+        var sign = Enter(new Sign(text), at: who.At);
+        double lift = 0;
+        for (double t = 0; t < seconds; t += dt)
+        {
+            (sign.At, sign.X) = (who.At, who.X);
+            double top = who.At.Headroom - 1, y = Math.Min(who.Y + who.Tall + 10, top - sign.H);
+            sign.Y = Math.Min(y + lift, top - sign.H);
+            // Over the score, and it stays up there. Without room for both the score goes away.
+            if (World.Above(sign.Place, [.. world.Signs(who.At).Where(s => s != sign && s.Fixed).Select(s => s.Place)], top) is { } free && free > sign.Y) (sign.Y, lift) = (free, free - y);
+            yield return null;
+        }
+        Exit(sign);
     }
 
     // ---- Several on one platform ----

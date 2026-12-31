@@ -277,6 +277,223 @@ var sizes = Config.Import("""{ "Profiles": [{ "Widgets": [{ "Size": "Small" }, {
 Check("old sizes are kept, odd ones repaired", "0.85 1.15 1 1.5 1.75 0.7", string.Join(" ", sizes.Select(x => FormattableString.Invariant($"{x.Zoom}"))));
 Check("older versions get the closest size", (IslandSize.Large, IslandSize.Small), (sizes[3].Size, sizes[5].Size));
 
+(Campaign C, State S, WarChoices W) Wars(int n = 4, int massive = 1)
+{
+    var state = new State(); var w = new WarChoices { PerDay = n, Massive = massive };
+    var c = new Campaign(state, () => w, () => 8);
+    c.Seen(T(28, 8));
+    return (c, state, w);
+}
+string Day(int n, int massive) // every minute from 8 to 16, each war fought at once
+{
+    var (c, _, _) = Wars(n, massive); var all = new List<string>();
+    for (var t = T(28, 8); t <= T(28, 16); t = t.AddMinutes(1))
+        if (c.Due(t) is { Kind: not Alarm.Prepare } call) { c.Fought(call.Kind == Alarm.Massive, t); all.Add((call.Kind == Alarm.Massive ? "M" : "s") + t.ToString("H:mm")); }
+    return string.Join(" ", all);
+}
+Check("a default day", "s9:00 s11:00 M13:00 s15:00", Day(4, 1));
+Check("one war", "M12:00", Day(1, 1));
+Check("five wars: the later on a tie", "s8:48 s10:24 s12:00 M13:36 s15:12", Day(5, 1));
+Check("two massive", "s9:00 M11:00 s13:00 M15:00", Day(4, 2));
+Check("twelve wars", 12, Day(12, 1).Split(' ').Length);
+
+var (war, day, wanted) = Wars();
+Check("the first preparation", new Call(Alarm.Prepare, Moment.Council), war.Due(T(28, 8, 50)));
+war.Prepared(Moment.Council, war.Prepare(Moment.Council, new Random(1)));
+Check("shown once", null, war.Due(T(28, 8, 55)));
+Check("both have a plan", true, day.War!.Edge is { Left: not null, Right: not null });
+Check("a war goes first", Alarm.Short, war.Due(T(28, 9, 40))!.Kind);
+war.Fought(false, T(28, 9, 40));
+Check("a missed preparation is skipped", Moment.Spying, war.Due(T(28, 10, 35))!.Moment);
+Check("the massive war is kept, the short one dropped", Alarm.Massive, war.Due(T(28, 22))!.Kind);
+war.Fought(true, T(28, 22));
+Check("nothing piles up", null, war.Due(T(28, 23)));
+Check("a new plan for a new war", null, day.War!.Edge.Left);
+Check("still the same day at 3", false, war.Seen(T(29, 3, 59)));
+Check("a new day at 4", true, war.Seen(T(29, 4)));
+Check("nothing left from yesterday", null, war.Due(T(29, 4, 1)));
+
+(war, day, _) = Wars();
+string untouched = Store.Write(day);
+Check("a massive war waits for its chance, however often it is asked for", true, Enumerable.Range(0, 61).All(m => war.Due(T(28, 13).AddMinutes(m)) == new Call(Alarm.Massive)));
+Check("asking changes nothing", untouched, Store.Write(day));
+
+(war, day, _) = Wars();
+war.Prepared(Moment.Supplies, war.Prepare(Moment.Supplies, new Random(1)));
+Check("sandbags until the day ends", (true, true, false), (war.Stocked(T(28, 13)), war.Stocked(T(29, 3, 59)), war.Stocked(T(29, 4))));
+war.Fought(false, T(28, 13));
+Check("a short war leaves them", true, war.Stocked(T(28, 13, 1)));
+war.Fought(true, T(28, 14));
+Check("the massive one takes them", false, war.Stocked(T(28, 14, 1)));
+
+(war, day, wanted) = Wars();
+war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
+Check("20 minutes between wars", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 10)), war.Due(T(28, 13, 11))!.Kind));
+wanted.PerDay = 12;
+Check("more wars: no burst", Alarm.Prepare, war.Due(T(28, 12, 52))!.Kind); // only the oath, whose time it is
+wanted.On = false;
+Check("switched off", ((Call?)null, (DateTime?)null), (war.Due(T(28, 14)), war.Next(T(28, 14))));
+
+(war, day, _) = Wars();
+war.Finished(new Session(T(27, 8), T(28, 8, 1)), T(28, 8, 1));
+Check("a forgotten shift starts nothing", null, war.Due(T(28, 8, 2)));
+war.Fought(false, T(28, 11)); war.Over(T(28, 11, 1));
+war.Finished(new Session(T(28, 8), T(28, 11, 5)), T(28, 11, 5));
+Check("finishing starts it, whatever the 20 minutes", Alarm.Massive, war.Due(T(28, 11, 5))!.Kind);
+war.Cut(T(28, 11, 5));
+Check("not again at once", ((Call?)null, Alarm.Massive), (war.Due(T(28, 11, 6)), war.Due(T(28, 11, 7))!.Kind));
+war.Fought(true, T(28, 11, 7));
+Check("only the last short one is left", ((Call?)null, Alarm.Short), (war.Due(T(28, 13, 1)), war.Due(T(28, 15))!.Kind));
+
+var again = new Campaign(Store.Read<State>(Store.Write(day))!, () => new WarChoices(), () => 8);
+Check("a restart continues the day", null, again.Due(T(28, 13, 1)));
+Check("the next war", T(28, 15), again.Next(T(28, 13, 1)));
+Check("cutting the armies", (1, 1, 2, 3), (Campaign.CutAt([2]), Campaign.CutAt([4, 1, 1]), Campaign.CutAt([1, 1, 2]), Campaign.CutAt([1, 1, 1, 4])));
+Check("odds", (65, 90, 0), (Campaign.Odds(false, false, false, false), Campaign.Odds(true, true, false, false), Campaign.Odds(true, true, false, true)));
+var spies = Enumerable.Range(0, 200).Select(i => war.Prepare(Moment.Spying, new Random(i))).ToList();
+Check("some spies are caught", true, spies.Any(e => e.Spy == e.First) && spies.Any(e => e.Spy != e.First));
+var strange = Config.Import("""{ "Profiles": [], "War": { "PerDay": 99, "Massive": 0 } }""")!.War;
+Check("odd war choices are repaired", (12, 1), (strange.PerDay, strange.Massive));
+Check("an old file gets the default", (true, 4, 1), Config.Import("""{ "Profiles": [], "War": null }""")!.War is var o ? (o.On, o.PerDay, o.Massive) : default);
+
+(war, day, wanted) = Wars();
+war.Fought(true, T(28, 13));
+wanted.PerDay = 5; // the massive place moves to 13:36
+Check("a fought massive war is not repeated by more wars", (Alarm.Short, (DateTime?)T(28, 13, 36)), (war.Due(T(28, 13, 36))!.Kind, war.Next(T(28, 13, 30))));
+Check("and gets no preparations", null, war.Due(T(28, 13, 20)));
+(wanted.PerDay, wanted.Massive) = (4, 2);
+Check("asking for two brings another", Alarm.Massive, war.Due(T(28, 15))!.Kind);
+
+(war, day, _) = Wars();
+war.Fought(true, T(28, 13));
+war.Finished(new Session(T(28, 8), T(28, 13, 30)), T(28, 13, 30));
+Check("a finish after the massive war starts nothing", null, war.Due(T(28, 13, 30)));
+
+double length = 8;
+var longer = new Campaign(new State(), () => new WarChoices(), () => length);
+longer.Seen(T(28, 8));
+longer.Finished(new Session(T(28, 8), T(28, 11, 5)), T(28, 11, 5));
+longer.Fought(true, T(28, 11, 5));
+length = 10; // the massive place moves to 14:15
+longer.Fought(false, T(28, 11, 50));
+Check("a longer day does not repeat it", (Alarm.Short, T(28, 14, 15)), (longer.Due(T(28, 14, 15))!.Kind, longer.Next(T(28, 14, 15))!.Value));
+
+(war, day, _) = Wars(4, 2);
+war.Fought(false, T(28, 10, 45)); war.Over(T(28, 11, 30));
+Check("a held back massive war blocks the next one's preparations", null, war.Due(T(28, 11, 41)));
+war.Fought(true, T(28, 11, 50));
+Check("which come after it", new Call(Alarm.Prepare, Moment.Council), war.Due(T(28, 11, 51)));
+
+(war, day, _) = Wars();
+war.Fought(false, T(28, 9)); war.Over(T(28, 9, 1));
+Check("an overdue preparation leaves a minute after a war", ((Call?)null, new Call(Alarm.Prepare, Moment.Council)), (war.Due(T(28, 9, 1).AddSeconds(59)), war.Due(T(28, 9, 2))));
+
+(war, day, _) = Wars();
+war.Fought(false, T(28, 12, 50)); war.Over(T(28, 12, 51));
+Check("the next war is after the rest, before and after its place", ((DateTime?)T(28, 13, 11), (DateTime?)T(28, 13, 11)), (war.Next(T(28, 12, 55)), war.Next(T(28, 13, 5))));
+Check("which is when it comes", ((Call?)null, Alarm.Massive), (war.Due(T(28, 13, 11).AddSeconds(-1)), war.Due(T(28, 13, 11))!.Kind));
+Check("after the rest a waiting war is now", T(28, 13, 30), war.Next(T(28, 13, 30)));
+war.Finished(new Session(T(28, 8), T(28, 13)), T(28, 13));
+Check("a called war does not rest", (T(28, 13), Alarm.Massive), (war.Next(T(28, 13))!.Value, war.Due(T(28, 13))!.Kind));
+war.Cut(T(28, 13));
+Check("only when it was cut", (T(28, 13, 2), (Call?)null), (war.Next(T(28, 13, 1))!.Value, war.Due(T(28, 13, 1))));
+var late = new Campaign(new State(), () => new WarChoices(), () => 8);
+late.Seen(T(28, 22)); // places at 23, 1, 3 and 5
+late.Fought(true, T(29, 3));
+Check("a place after the war day has ended never comes", null, late.Next(T(29, 3, 30)));
+
+// The clock is set back.
+(war, day, _) = Wars();
+war.Fought(false, T(28, 9)); war.Cut(T(28, 20));
+Check("a cut in the future holds nothing back", (new Call(Alarm.Massive), (DateTime?)T(28, 13, 5)), (war.Due(T(28, 13, 5)), war.Next(T(28, 13, 5))));
+(war, day, _) = Wars();
+war.Fought(false, T(28, 15)); war.Over(T(28, 15, 1));
+Check("nor does a war in the future", (new Call(Alarm.Massive), (DateTime?)T(28, 13), (DateTime?)T(28, 13, 30)), (war.Due(T(28, 13, 30)), war.Next(T(28, 9)), war.Next(T(28, 13, 30))));
+length = 0;
+var none = new Campaign(new State(), () => new WarChoices(), () => length);
+none.Seen(T(28, 8));
+Check("a day of no hours, before its beginning", null, none.Due(T(28, 7, 59)));
+
+// At least one massive war a day, whatever is changed.
+(war, day, wanted) = Wars();
+war.Fought(false, T(28, 12, 10)); war.Over(T(28, 12, 11));
+wanted.PerDay = 1; // its place is 12:00
+Check("fewer wars do not lose the massive one", ((Call?)null, new Call(Alarm.Massive), (DateTime?)T(28, 12, 31)), (war.Due(T(28, 12, 30)), war.Due(T(28, 12, 31)), war.Next(T(28, 12, 30))));
+war.Fought(true, T(28, 12, 31));
+Check("and it is not repeated", ((Call?)null, (DateTime?)null), (war.Due(T(28, 20)), war.Next(T(28, 20))));
+bool repeated = false;
+for (int n = 1; n <= 12; n++) { wanted.PerDay = n; for (var t = T(28, 12, 52); t < T(29, 4); t = t.AddMinutes(10)) repeated |= war.Due(t)?.Kind == Alarm.Massive; }
+Check("by no number of wars", false, repeated);
+
+foreach (var (name, json) in new[] {
+    ("no list of shown", """{ "War": { "Began": "2026-12-28T08:00:00", "Shown": null } }"""),
+    ("no results", """{ "War": { "Began": "2026-12-28T08:00:00", "Edge": null } }"""),
+    ("an empty day", """{ "War": {} }""") })
+{
+    var loaded = Store.Read<State>(json)!;
+    var broken = new Campaign(loaded, () => new WarChoices(), () => 8);
+    broken.Due(T(28, 8, 50)); broken.Next(T(28, 8, 50));
+    broken.Seen(T(28, 8));
+    broken.Prepared(Moment.Council, broken.Prepare(Moment.Council, new Random(1)));
+    Check("a damaged war day: " + name, ((Call?)null, (DateTime?)T(28, 9), true), (broken.Due(T(28, 8, 55)), broken.Next(T(28, 8, 55)), loaded.War!.Edge.Left is not null));
+}
+
+// The weapons of an army, the general first, over many throws of the dice.
+IEnumerable<Weapon[]> Dealt(Arsenal arsenal, int soldiers, bool sniper = false) => Enumerable.Range(0, 500).Select(seed => new Kit(arsenal, Finish.Toy).Deal(soldiers, sniper, new Random(seed)));
+bool Always(Arsenal arsenal, Func<Weapon[], int, bool> holds, int from = 1, bool sniper = false) => Enumerable.Range(from, 7 - from).All(n => Dealt(arsenal, n, sniper).All(w => holds(w, n)));
+var arsenals = Enum.GetValues<Arsenal>();
+Check("a weapon for everybody", true, arsenals.All(k => Always(k, (w, n) => w.Length == n) && Always(k, (w, n) => w.Length == n, sniper: true)));
+Check("funny weapons only", true, Always(Arsenal.Own, (w, _) => w.All(x => x == Weapon.Own)) && Always(Arsenal.Own, (w, _) => w.All(x => x == Weapon.Own), sniper: true));
+Check("modern weapons only", true, Always(Arsenal.Modern, (w, _) => !w.Contains(Weapon.Own)));
+Check("both: the general keeps its own", true, Always(Arsenal.Both, (w, _) => w[0] == Weapon.Own, from: 2) && Always(Arsenal.Both, (w, _) => w[0] == Weapon.Own, from: 2, sniper: true));
+Check("both: half of them modern", true, Always(Arsenal.Both, (w, n) => w.Count(x => x != Weapon.Own) == n / 2, from: 2));
+Check("both: any soldier may get one", true, Enumerable.Range(1, 5).All(i => Dealt(Arsenal.Both, 6).Any(w => w[i] != Weapon.Own)));
+Check("both: a lone animal gets either", 2, Dealt(Arsenal.Both, 1).Select(w => w[0] == Weapon.Own).Distinct().Count());
+Check("one sniper and one bazooka at most", true, arsenals.All(k => new[] { false, true }.All(s => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) < 2 && w.Count(x => x == Weapon.Bazooka) < 2, sniper: s))));
+Check("never only grenades", true, arsenals.All(k => new[] { false, true }.All(s => Always(k, (w, _) => w.Any(x => x != Weapon.Grenade), sniper: s))));
+Check("every modern weapon is used", 5, Dealt(Arsenal.Modern, 3).SelectMany(w => w).Distinct().Count());
+Check("who won the training has the sniper", true, new[] { Arsenal.Both, Arsenal.Modern }.All(k => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) == 1, sniper: true)));
+Check("nobody to arm", 0, new Kit(Arsenal.Modern, Finish.Army).Deal(0, true, new Random(1)).Length);
+
+// What comes between the acts, and how the spying is done.
+Surprise?[] Drawn(Arsenal arsenal) => [.. Enumerable.Range(0, 10_000).Select(seed => Kit.Between(new Kit(arsenal, Finish.Toy), new Random(seed)))];
+Check("no surprises with funny weapons only", true, Drawn(Arsenal.Own).All(s => s is null));
+foreach (var arsenal in new[] { Arsenal.Both, Arsenal.Modern })
+{
+    var drawn = Drawn(arsenal);
+    double Share(Surprise? kind) => drawn.Count(s => s == kind) / (double)drawn.Length;
+    Check($"{arsenal}: an airdrop in a third of the wars", true, Share(Surprise.Airdrop) is > 0.31 and < 0.36);
+    Check($"{arsenal}: a saucer in an eighth of the wars", true, Share(Surprise.Saucer) is > 0.11 and < 0.14);
+    Check($"{arsenal}: the three ways to spy are as likely", true, Enumerable.Range(0, 9000).Select(seed => new Kit(arsenal, Finish.Army).Spy(new Random(seed))).GroupBy(r => r).Select(g => g.Count()).ToArray() is { Length: 3 } ways && ways.All(n => n is > 2800 and < 3200));
+}
+Check("funny weapons only: a spy in disguise", true, Enumerable.Range(0, 500).All(seed => new Kit(Arsenal.Own, Finish.Toy).Spy(new Random(seed)) == Ruse.Disguise));
+
+// Who gets the helicopter in a massive war.
+Side?[] Flyers(Side? stock, bool lone = false) => [.. Enumerable.Range(0, 500).Select(seed => Kit.Flyer(new Edge { Stock = stock }, lone, new Random(seed))).Distinct().Order()];
+Check("who won the supplies flies", (true, true), (Flyers(Side.Left).SequenceEqual([Side.Left]), Flyers(Side.Right).SequenceEqual([Side.Right])));
+Check("without supplies it is drawn by lot", true, Flyers(null).SequenceEqual([Side.Left, Side.Right]));
+Check("fairly", true, Enumerable.Range(0, 1000).Count(seed => Kit.Flyer(new Edge(), false, new Random(seed)) == Side.Left) is > 400 and < 600);
+Check("a lone animal always flies", true, new Side?[] { null, Side.Left, Side.Right }.All(s => Flyers(s, lone: true).SequenceEqual([Side.Left])));
+
+Check("both kinds in bright colours at first", (Arsenal.Both, Finish.Toy, new Kit(Arsenal.Both, Finish.Toy)), (new WarChoices().Weapons, new WarChoices().Finish, new WarChoices().Kit));
+foreach (var (name, chosenKit) in new[] {
+    ("an old file", ""),
+    ("null", """, "Weapons": null, "Finish": null"""),
+    ("unknown numbers", """, "Weapons": 9, "Finish": -1"""),
+    ("unknown names", """, "Weapons": "Lasers", "Finish": "Golden" """),
+    ("something else", """, "Weapons": { "a": [1] }, "Finish": [true]""") })
+{
+    var c = Config.Import($$"""{ "City": "Doha", "Profiles": [{ "Name": "Mine" }], "War": { "PerDay": 7{{chosenKit}}, "Massive": 2 } }""");
+    Check("weapons of a config with " + name, (Arsenal.Both, Finish.Toy, 7, 2, "Mine", "Doha"), c is null ? default : (c.War.Weapons, c.War.Finish, c.War.PerDay, c.War.Massive, c.Profile.Name, c.City));
+}
+var armedConfig = new Config { War = new WarChoices { Weapons = Arsenal.Modern, Finish = Finish.Army } };
+Check("the choice of weapons is exported", new Kit(Arsenal.Modern, Finish.Army), Config.Import(armedConfig.Export())!.War.Kit);
+Check("and written by name, without the kit", true, armedConfig.Export() is var file && file.Contains("\"Weapons\": \"Modern\"") && file.Contains("\"Finish\": \"Army\"") && !file.Contains("\"Kit\""));
+foreach (var f in Directory.GetFiles(dir, "config.json*")) File.Delete(f);
+File.WriteAllText(Path.Combine(dir, "config.json"), """{ "Profiles": [{ "Name": "Mine" }], "War": { "Weapons": "Lasers", "Finish": "Army" } }""");
+var kept = store.LoadConfig(new State());
+Check("an unknown weapon does not damage the file", ("Mine", Finish.Army, 0), (kept.Profile.Name, kept.War.Finish, Directory.GetFiles(dir, "config.json.damaged-*").Length));
+
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
 Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));
 Check("nothing left by the write test", 0, Directory.GetFiles(Path.Combine(place, "AttendanceIsland data")).Length);

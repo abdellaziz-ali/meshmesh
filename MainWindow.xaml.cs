@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     IslandView island = null!;
     SettingsWindow? settings;
     DateTime lastTick = DateTime.Now;
+    /// <summary>The animals of the main island only show their weapons: this one, in this look.</summary>
+    public (Weapon Weapon, Finish Finish)? Arms;
     /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
     string? owed;
 
@@ -81,6 +83,7 @@ public partial class MainWindow : Window
         RealSky.Update(hub.Config, hub.Config.Profile.Widgets);
         hub.Azkar.Update(hub.Config, now);
         foreach (var view in world?.Views.ToList() ?? [island]) view.Tick(now);
+        TickWars(now, idle);
     }
 
     void Install() => _ = updater.Install(App.StepAside);
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
         view.SettingsWanted += reminder => OpenSettings(config.Id, reminder);
         view.ContextMenu = Menu(config.Id);
         view.Resized += (zoom, busy) => ResizeIsland(config, zoom, busy);
+        view.Felt += (mood, _) => { if (mood == Mood.Alert) StopWar(); };
         return view;
     }
 
@@ -179,6 +183,12 @@ public partial class MainWindow : Window
             trade.IsEnabled = trade.Items.Count > 0;
             play.Items.Clear();
             foreach (var (name, act) in world?.SceneMenu(id) ?? []) play.Items.Add(Item(name, act));
+            // After the scenes, so that the numbers of --play stay the same.
+            if (play.Items.Count > 0)
+            {
+                play.Items.Add(Item("حرب سريعة", () => War(false, id)));
+                play.Items.Add(Item("الحرب الكبيرة", () => War(true, id)));
+            }
             play.IsEnabled = play.Items.Count > 0;
         };
         menu.Items.Add(new Separator());
@@ -224,7 +234,7 @@ public partial class MainWindow : Window
     {
         if (settings is null)
         {
-            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate, updater, Install);
+            settings = new SettingsWindow(hub, Screens.All().Count, Celebrate, updater, Install, massive => War(massive));
             settings.Closed += (_, _) => settings = null;
             settings.Show();
         }
@@ -248,6 +258,117 @@ public partial class MainWindow : Window
 
     public void PlayScene(int scene) => world?.SceneMenu(1).ElementAtOrDefault(scene).Play?.Invoke();
 
+    /// <summary>"short" or "massive". "short:Ambush-Siege" gives the plans of the left and the right army, and
+    /// "massive:Ambush-Siege-Left-Right-Left" also who strikes first, who has more hearts and who aims better.
+    /// "massive:Airdrop" or "massive:Saucer" brings that surprise.</summary>
+    public void StartWar(string order)
+    {
+        var parts = order.Split(':', '-');
+        if (parts[0] is not ("short" or "massive")) return;
+        this.order = null;
+        T? Of<T>(int i) where T : struct => Enum.TryParse(parts.ElementAtOrDefault(i), true, out T found) ? found : null;
+        Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive, Surprise: Of<Surprise>(1)),
+            new Edge { Left = Of<Tactic>(1), Right = Of<Tactic>(2), First = Of<Side>(3), Stock = Of<Side>(4), Aim = Of<Side>(5) });
+    }
+
+    /// <summary>A preparation at once, only to look at it: nothing of it is remembered.</summary>
+    /// <param name="ruse">How the spying is done. By lot when it is left out.</param>
+    public void Rehearse(Moment moment, Ruse? ruse = null)
+    {
+        order = null;
+        if (world is null) return;
+        world.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared), ruse);
+    }
+
+    // ---- Wars ----
+
+    /// <summary>The scene that the campaign asked for, planned or running. Null: what is planned or running was asked for by hand, and only the time of its battle is remembered.</summary>
+    Call? order;
+    bool piled;
+
+    /// <summary>A war asked for now, to try it. From a menu, the island it was asked on.</summary>
+    public void War(bool massive, int? island = null)
+    {
+        if (world is not { CanFight: true, Fighting: null } || Unwelcome) return; // it would stop at once
+        // It may cut off a scheduled preparation, which is then asked for again. So the order is forgotten after that.
+        Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island, atOnce: true);
+        order = null;
+    }
+
+    void Muster(Call call, Edge edge, int? island = null, bool atOnce = false) => world?.Muster(call, edge, island, atOnce);
+
+    /// <summary>An island needs the user, or a full-screen program runs.</summary>
+    bool Unwelcome => Celebration.Unwelcome || world?.Views.Any(v => v.Mood == Mood.Alert) == true;
+
+    void TickWars(DateTime now, TimeSpan idle)
+    {
+        if (world is null) return;
+        bool dawn = idle < TimeSpan.FromMinutes(1) && hub.Campaign.Seen(now);
+        bool unwelcome = Unwelcome;
+        if (unwelcome) StopWar();
+        bool calm = idle < TimeSpan.FromMinutes(3) && !unwelcome && hub.Config.Quiet.After(now) == now;
+        // What has not begun is asked for again at a better moment.
+        if (order is not null && (dawn || !calm || !hub.Config.War.On)) world.CallOff();
+        if (dawn)
+        {
+            order = null; // what still runs belongs to the day before
+            hub.Save();
+        }
+        // A plan that was dropped for something else is asked for again here.
+        if (calm && world is { CanFight: true, Mustering: false } && hub.Campaign.Due(now) is { } call)
+        {
+            order = call;
+            Muster(call, call switch
+            {
+                { Kind: Alarm.Massive } => state.War!.Edge,
+                { Moment: { } moment } => hub.Campaign.Prepare(moment, Random.Shared),
+                _ => new Edge(),
+            });
+        }
+        ShowPile();
+    }
+
+    /// <summary>Somebody needs the user: a war that is fought ends in a truce, and one that is only planned is dropped.</summary>
+    void StopWar()
+    {
+        world?.Fighting?.Truce();
+        world?.CallOff();
+    }
+
+    void BattleBegan(War war)
+    {
+        if (order is null) hub.Campaign.Over(DateTime.Now); // only the rest until the next war counts
+        else hub.Campaign.Fought(war.Massive, DateTime.Now);
+        Remember();
+    }
+
+    void SceneEnded(Act act, bool played)
+    {
+        bool ordered = order is not null;
+        order = null;
+        if (act is War { Begun: true }) hub.Campaign.Over(DateTime.Now);
+        else if (!ordered) return;
+        else if (act is Drill drill && played) hub.Campaign.Prepared(drill.Moment, drill.Edge);
+        else hub.Campaign.Cut(DateTime.Now);
+        Remember();
+    }
+
+    void Remember()
+    {
+        ShowPile();
+        // Just after this frame: when saving fails, the message would let the next frame begin inside this one.
+        Dispatcher.BeginInvoke(hub.Save);
+    }
+
+    /// <summary>The sandbags lie there from the supplies to the massive battle, unless the wars are switched off.</summary>
+    void ShowPile()
+    {
+        bool stocked = hub.Config.War.On && hub.Campaign.Stocked(DateTime.Now);
+        if (stocked == piled) return;
+        piled = stocked;
+        world?.Pile(stocked);
+    }
+
     // ---- The world ----
 
     /// <summary>The middle of the island's top edge.</summary>
@@ -257,10 +378,16 @@ public partial class MainWindow : Window
 
     void BuildWorld()
     {
+        // What is cut off by this does not start over at once after every changed choice.
+        if (world?.Marching is { } scene) SceneEnded(scene, played: false);
         world?.Close();
         KeepHeadroom();
         world = new World(this, hub.Config, state, island, IslandTop, NewIsland, hub.Save, () => { hub.SaveChoices(); KeepHeadroom(); settings?.Reload(); });
+        (order, piled) = (null, false);
+        world.BattleBegan += BattleBegan;
+        world.Ended += SceneEnded;
         hub.OnScreen = [.. world.Islands];
+        if (Arms is { } arms) world.ShowArms(arms.Weapon, arms.Finish);
         Tick();
     }
 
