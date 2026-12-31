@@ -601,6 +601,27 @@ public partial class World
     public double Row(Spot at, double x) => at.Offset + at.Middle + x;
     public double Row(Actor a) => Row(a.At, a.X);
     public Spot SpotAt(double row) => Spots.LastOrDefault(s => row >= s.Offset) ?? Spots[0];
+
+    /// <summary>All screens side by side.</summary>
+    public double Whole => Spots[^1].Offset + Spots[^1].Area.Width;
+    /// <summary>The screens as a ring: what leaves the last one comes in at the first.</summary>
+    public double Wrap(double row) => row - Math.Floor(row / Whole) * Whole;
+    /// <summary>How many screens it is from one to the other on a ring.</summary>
+    public int Apart(Spot a, Spot b)
+    {
+        int k = Math.Abs(Spots.IndexOf(a) - Spots.IndexOf(b));
+        return Math.Min(k, Spots.Count - k);
+    }
+    /// <summary>The same place on a ring, as seen from there: before the first screen or after the last one when fewer screens lie between that way.</summary>
+    public double Nearest(double from, double row)
+    {
+        double whole = Whole;
+        if (Spots.Count < 3 || (row < 0 || row >= whole) && Math.Abs(row - from) <= whole / 2) return row;
+        row = Wrap(row);
+        int i = Spots.IndexOf(SpotAt(Wrap(from))), j = Spots.IndexOf(SpotAt(row)), k = Math.Abs(i - j);
+        return Spots.Count - k < k ? row + (j > i ? -whole : whole) : row;
+    }
+
     public void MoveTo(Actor a, double row)
     {
         a.At = SpotAt(row);

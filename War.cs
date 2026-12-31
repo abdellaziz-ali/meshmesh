@@ -87,6 +87,8 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
 
     bool Over => beaten is not null;
     bool Shared => !Trip;
+    /// <summary>With three screens or more the first and the last are neighbours too.</summary>
+    protected override bool Ring => Trip;
 
     protected override IEnumerator Play()
     {
@@ -492,7 +494,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
     /// <summary>Walk there within this time, however wide the island is.</summary>
     IEnumerator March(Actor a, double x, double seconds) => Walk(a, x, Math.Max(60, Math.Abs(x - a.X) / seconds));
 
-    double Time(Actor from, Actor to, double speed, double least, double most) => Math.Clamp(Math.Abs(world.Row(to) - world.Row(from)) / speed, least, most);
+    double Time(Actor from, Actor to, double speed, double least, double most) => Math.Clamp(Math.Abs(Gap(from, to)) / speed, least, most);
 
     /// <summary>A jump to any island. It always ends on the ground.</summary>
     IEnumerator Leap(Actor a, Spot to, double x)
@@ -500,7 +502,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
         a.Walks++; // a walk that is still going would pull it back
         a.Angle = 0; // it may have been in a somersault
         double Goal() => Math.Clamp(x, -to.Reach, to.Reach);
-        double row = world.Row(to, Goal());
+        double row = Toward(world.Row(a), world.Row(to, Goal()));
         yield return Fly(a, row, 0, Math.Clamp(Math.Abs(row - world.Row(a)) / 1700, 0.55, 1.3), 60);
         (a.At, a.X) = (to, Goal());
         Land(a);

@@ -120,7 +120,7 @@ public partial class War
             var body = from.Body;
             var (x, y) = Muzzle(from, way);
             // Nobody stands so close that a line runs back from the muzzle.
-            double start = world.Row(body.At, x), ahead = way * (world.Row(at.Body) - start);
+            double start = world.Row(body.At, x), ahead = way * (Toward(start, world.Row(at.Body)) - start);
             Flash(body, x, y);
             Case(body, x - way * 32, y);
             if (there && good && Decides(enemy, at, from))
@@ -145,7 +145,7 @@ public partial class War
                 bool high = count > Pair && Chance(35) || ahead - gap < 40;
                 double row = start + way * (high ? Math.Max(0, ahead) + R(120, 170) : ahead - gap);
                 yield return Tracer(body.At, x, y, row, high ? at.Body.Tall + R(14, 34) : 2, seconds, smoke);
-                if (!high) for (int k = 0; k < 4; k++) Dot(row - world.Row(at.Body.At, 0) + R(-5, 5), 3, R(-40, 40), R(20, 80), R(3, 6), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.3, 0.6), 220, at: at.Body.At);
+                if (!high) for (int k = 0; k < 4; k++) Dot((Ring ? world.Wrap(row) : row) - world.Row(at.Body.At, 0) + R(-5, 5), 3, R(-40, 40), R(20, 80), R(3, 6), Pick("#D3D1C7", "#F1EFE8", "#B4B2A9"), R(0.3, 0.6), 220, at: at.Body.At);
             }
             busy--;
         }
@@ -171,7 +171,7 @@ public partial class War
         if (Over || Upset(from)) yield break;
         if (at.Who is { Rides: true }) { Say(from.Body, Pick("راح فين؟", "؟"), Blue); yield break; }
         if (Live) yield return Bullets(from, own, enemy, at, 1, 0, archer: true, smoke: true);
-        else yield return Shoot(from, own, enemy, at, from.Arm, Arc(from, at, 3600, 0, 0, 0.16, 0.5), archer: true, hit: s => Both(Splat(s.Body, "#E5483F"), Thrown(s, own.Way)));
+        else yield return Shoot(from, own, enemy, at, from.Arm, Arc(from, at, 3600, 0, 0, 0.16, 0.5), archer: true, hit: s => Both(Splat(s.Body, "#E5483F"), Thrown(s, Way(from.Body, s.Body))));
     }
 
     /// <summary>A red dot wanders over the enemy and settles on one. It ends when it has rested there long enough; the dot stays until the shot.</summary>
@@ -369,7 +369,7 @@ public partial class War
     /// <summary>It leans back until its weapon points there.</summary>
     IEnumerator LeanTo(Actor body, Actor target)
     {
-        double up = target.Y + target.H * target.Size * 0.4 - body.Y - 16, far = Math.Abs(world.Row(target) - world.Row(body));
+        double up = target.Y + target.H * target.Size * 0.4 - body.Y - 16, far = Math.Abs(Gap(body, target));
         double angle = -body.Face * Math.Clamp(Math.Atan2(up, far) * 180 / Math.PI * 0.9, 0, 55);
         for (double t = 0; t < 0.15 && !body.Free; t += dt) { body.Angle = angle * Math.Min(1, t / 0.15); yield return null; }
         if (!body.Free) body.Angle = angle;
@@ -436,7 +436,7 @@ public partial class War
         }
         else
             // Straight above it is out of reach: a moment later it is somewhere else.
-            for (double t = 0; t < 1 && ride.Out && ride.Flies && !Over && Math.Abs(world.Row(target) - world.Row(body)) < 90; t += dt) yield return null;
+            for (double t = 0; t < 1 && ride.Out && ride.Flies && !Over && Math.Abs(Gap(body, target)) < 90; t += dt) yield return null;
         body.Face = Side();
         if (!Over && !Upset(from) && ride.Out) yield return Volley(from, own, enemy, ride);
         if (!body.Free) body.Face = own.Way;
@@ -471,7 +471,7 @@ public partial class War
             double row = world.Row(target), y = target.Y;
             yield return null;
             double seconds = Time(body, target, sniper ? 6000 : 4200, 0.1, 0.4), ahead = seconds / Math.Max(dt, 0.001);
-            (row, y) = (world.Row(target) + (world.Row(target) - row) * ahead, target.Y + (target.Y - y) * ahead);
+            (row, y) = (world.Row(target) + (Toward(row, world.Row(target)) - row) * ahead, target.Y + (target.Y - y) * ahead);
             var (x0, y0) = Muzzle(from, Side());
             Flash(body, x0, y0);
             Case(body, x0 - Side() * 32, y0);
@@ -614,7 +614,7 @@ public partial class War
         for (double t = 0; t < seconds; t += dt)
         {
             double part = t / seconds;
-            world.MoveTo(shot, from + (world.Row(at.Body) - from) * part);
+            MoveTo(shot, from + (Toward(from, world.Row(at.Body)) - from) * part);
             shot.Y = y0 + (y - y0) * part + 4 * Math.Min(26, Math.Max(0, shot.At.Headroom - 40)) * part * (1 - part);
             shot.Angle = way * (part * 2 - 1) * 14;
             Stare(shot);
@@ -674,7 +674,7 @@ public partial class War
         Also(Burn());
         yield return Wait(0.3);
         double Goal() => Math.Clamp(x, -to.Reach, to.Reach);
-        double from = world.Row(a), goal = world.Row(to, Goal()), way = Math.Sign(goal - from), seconds = Math.Clamp(Math.Abs(goal - from) / 1500, 0.8, 1.6);
+        double from = world.Row(a), goal = Toward(from, world.Row(to, Goal())), way = Math.Sign(goal - from), seconds = Math.Clamp(Math.Abs(goal - from) / 1500, 0.8, 1.6);
         if (broken)
         {
             // Up, down a little, and the rest of the way without it.

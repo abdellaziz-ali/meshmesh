@@ -176,18 +176,30 @@ public abstract class Director(World world)
         a.Angle = 0;
     }
 
+    /// <summary>The screens are a ring here: what leaves the last one comes in at the first.</summary>
+    protected virtual bool Ring => false;
+
+    /// <summary>A place across all screens, as the shortest way from there leads to it.</summary>
+    protected double Toward(double from, double row) => Ring ? world.Nearest(from, row) : row;
+
+    /// <summary>How far it is to the right, or less than 0 to the left.</summary>
+    protected double Gap(Actor from, Actor to) => Toward(world.Row(from), world.Row(to)) - world.Row(from);
+
+    protected void MoveTo(Actor a, double row) => world.MoveTo(a, Ring ? world.Wrap(row) : row);
+
     /// <summary>Travel in an arc to any place on any screen. It hangs in the air until Land.</summary>
     protected IEnumerator Fly(Actor a, double row, double y, double seconds, double height = 0, double spin = 0)
     {
         double x0 = world.Row(a), y0 = a.Y, angle = a.Angle;
+        row = Toward(x0, row);
         a.Free = a.Floating = a.Airborne = true;
         if (Math.Abs(row - x0) > 1) a.Face = Math.Sign(row - x0);
-        double room = Math.Min(a.At.Headroom, world.SpotAt(row).Headroom) - a.Tall - 10;
+        double room = Math.Min(a.At.Headroom, world.SpotAt(Ring ? world.Wrap(row) : row).Headroom) - a.Tall - 10;
         height = Math.Clamp(room - Math.Max(y0, y), 0, height);
         for (double t = dt; ; t += dt)
         {
             double part = Math.Min(1, t / seconds);
-            world.MoveTo(a, x0 + (row - x0) * part);
+            MoveTo(a, x0 + (row - x0) * part);
             a.Y = y0 + (y - y0) * part + 4 * height * part * (1 - part);
             a.Angle = angle + spin * part;
             if (part >= 1) break;

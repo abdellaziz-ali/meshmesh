@@ -517,11 +517,13 @@ public class Sign : Actor
 {
     readonly TextBlock text = new() { Foreground = Brushes.White, FontSize = 11, FlowDirection = FlowDirection.RightToLeft, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center };
 
+    readonly Border pill;
+
     public Sign(string words, double width = 170) : base(width, 17, 40)
     {
         Floating = Free = true;
         Art.IsHitTestVisible = false;
-        var pill = new Border { Background = Draw.Paint("#CC000000"), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 8, 1), HorizontalAlignment = HorizontalAlignment.Center, Child = text };
+        pill = new Border { Background = Draw.Paint("#CC000000"), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 0, 8, 1), HorizontalAlignment = HorizontalAlignment.Center, Child = text };
         Art.Children.Add(new Grid { Width = width, Height = 17, Children = { pill } });
         Text = words;
     }
@@ -530,6 +532,8 @@ public class Sign : Actor
 
     /// <summary>It keeps its place, and what is said gives way to it.</summary>
     public bool Fixed;
+    /// <summary>A thin line around it in the colour of its army.</summary>
+    public Brush Edge { set => (pill.BorderBrush, pill.BorderThickness) = (value, new Thickness(1.3)); }
     /// <summary>Hidden for a while by its own scene.</summary>
     public bool Veiled;
     /// <summary>How wide the dark part is that can be seen.</summary>
