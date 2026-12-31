@@ -616,10 +616,11 @@ public partial class World
     public double Nearest(double from, double row)
     {
         double whole = Whole;
-        if (Spots.Count < 3 || (row < 0 || row >= whole) && Math.Abs(row - from) <= whole / 2) return row;
-        row = Wrap(row);
-        int i = Spots.IndexOf(SpotAt(Wrap(from))), j = Spots.IndexOf(SpotAt(row)), k = Math.Abs(i - j);
-        return Spots.Count - k < k ? row + (j > i ? -whole : whole) : row;
+        // Outside already: such a way round was chosen before, or it is a miss that leaves the last screen.
+        if (Spots.Count < 3 || row < 0 || row >= whole) return row;
+        double turn = Math.Floor(from / whole) * whole;
+        int i = Spots.IndexOf(SpotAt(from - turn)), j = Spots.IndexOf(SpotAt(row)), k = Math.Abs(i - j);
+        return turn + (Spots.Count - k < k ? row + (j > i ? -whole : whole) : row);
     }
 
     public void MoveTo(Actor a, double row)

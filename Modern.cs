@@ -675,6 +675,8 @@ public partial class War
         yield return Wait(0.3);
         double Goal() => Math.Clamp(x, -to.Reach, to.Reach);
         double from = world.Row(a), goal = Toward(from, world.Row(to, Goal())), way = Math.Sign(goal - from), seconds = Math.Clamp(Math.Abs(goal - from) / 1500, 0.8, 1.6);
+        // It may have come in at the other side by then.
+        double On(double part) => Ring ? world.Wrap(from + (goal - from) * part) : from + (goal - from) * part;
         if (broken)
         {
             // Up, down a little, and the rest of the way without it.
@@ -683,8 +685,8 @@ public partial class War
             yield return Fly(a, from + (goal - from) * 0.55, Math.Min(46, high), seconds * 0.6, 16);
             sputters = true;
             Say(a, "بف... بف...", Amber);
-            yield return Fly(a, from + (goal - from) * 0.75, Math.Min(18, high), 0.35, 8);
-            yield return Fly(a, goal, 0, 0.55, 40, way * 360);
+            yield return Fly(a, On(0.75), Math.Min(18, high), 0.35, 8);
+            yield return Fly(a, On(1), 0, 0.55, 40, way * 360);
         }
         else
         {

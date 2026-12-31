@@ -88,7 +88,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
     bool Over => beaten is not null;
     bool Shared => !Trip;
     /// <summary>With three screens or more the first and the last are neighbours too.</summary>
-    protected override bool Ring => Trip;
+    protected override bool Ring => Trip && world.Spots.Count > 2;
 
     protected override IEnumerator Play()
     {

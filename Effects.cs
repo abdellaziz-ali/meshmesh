@@ -259,6 +259,7 @@ public abstract partial class Act
                 double x0 = row, y0 = y;
                 Follow();
                 (row, y) = (world.Row(source), source.Y);
+                if (Ring && Math.Abs(row - x0) > world.Whole / 2) x0 = row; // it came in at the other side
                 source.Size = 0.8 + Math.Sin(t * 40) * 0.2;
                 // A fast one leaves several puffs in one picture, evenly along its way.
                 double step = Math.Min(2, Math.Max(dt * 14, new Vector(row - x0, y - y0).Length / 11));

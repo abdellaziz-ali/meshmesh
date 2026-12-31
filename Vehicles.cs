@@ -390,7 +390,10 @@ public partial class War
             yield return Room(ride, () => Fire(ride, own, enemy));
             if (Over) break;
             yield return Recoil();
+            tank.Face = way; // it may have shot the other way round
         }
+        tank.Face = way;
+        Rolled();
         ride.Out = false;
 
         // It has had enough.
@@ -472,8 +475,8 @@ public partial class War
             for (double t = 0; t < 0.5; t += dt)
             {
                 double jolt = Math.Sin(Math.PI * Math.Min(1, t / 0.5));
-                tank.Angle = -way * 5 * jolt;
-                tank.X -= way * (t < 0.2 ? 60 : 0) * dt;
+                tank.Angle = -tank.Face * 5 * jolt;
+                tank.X -= tank.Face * (t < 0.2 ? 60 : 0) * dt;
                 Rolled();
                 yield return null;
             }
@@ -488,6 +491,11 @@ public partial class War
         var tank = (Tank)ride.Body;
         var at = Aimed(enemy, ride.Crew);
         bool toy = kit.Finish == Finish.Toy, good = Hits(own, enemy, at);
+        if (Way(tank, at.Body) is not 0 and var way && way != tank.Face)
+        {
+            tank.Face = way;
+            tank.Carry(ride.Manned ? ride.Crew.Animal : null);
+        }
         var (x, y) = tank.On(Tank.MuzzleX, Tank.MuzzleY);
         var shot = Enter(toy ? new Actor(11, 11, 16, Draw.Snowball) { Size = 2.3 } : new Actor(26, 12, 16, Draw.Shell) { Size = 1.25 }, x, y - (toy ? 12 : 7), tank.At);
         (shot.Free, shot.Floating, shot.Face, shot.Art.IsHitTestVisible) = (true, true, tank.Face, false);
@@ -497,7 +505,7 @@ public partial class War
         Say(ride.Crew.Body, "بووم!", Amber);
         var miss = new Miss();
         if (!good) Also(Dodge(at, shot, miss));
-        double aside = good ? 0 : own.Way * R(38, 56);
+        double aside = good ? 0 : shot.Face * R(38, 56);
         yield return Seek(shot, at, aside, good ? 12 : 2, Time(tank, at.Body, 1500, 0.55, 1.2), 46, toy ? 420 : 0);
         miss.Landed = true;
         flying--;
@@ -662,7 +670,7 @@ public partial class War
     {
         yield return Wait(1.2);
         var camps = winners.All.Select(s => s.Ground).ToArray();
-        var spots = world.Spots.Min(s => s.Headroom) >= LeastSky ? [.. world.Spots] : world.Spots.Where(s => s.Offset >= camps.Min(c => c.Offset) && s.Offset <= camps.Max(c => c.Offset)).ToArray();
+        var spots = world.Spots.Count > 2 && world.Spots.Min(s => s.Headroom) >= LeastSky ? [.. world.Spots] : world.Spots.Where(s => s.Offset >= camps.Min(c => c.Offset) && s.Offset <= camps.Max(c => c.Offset)).ToArray();
         double way = winners.Way, tail = Copter.Wide / 2 + 190, low = spots[0].Offset, high = spots[^1].Offset + spots[^1].Area.Width;
         var (y, size) = Sky(spots.Min(s => s.Headroom));
         var copter = Bring(new Copter(winners.Side, kit.Finish, alone: true) { Size = size, Face = way }, 0, y, spots[0]);
