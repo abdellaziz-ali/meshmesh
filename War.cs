@@ -498,6 +498,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit k
     IEnumerator Leap(Actor a, Spot to, double x)
     {
         a.Walks++; // a walk that is still going would pull it back
+        a.Angle = 0; // it may have been in a somersault
         double Goal() => Math.Clamp(x, -to.Reach, to.Reach);
         double row = world.Row(to, Goal());
         yield return Fly(a, row, 0, Math.Clamp(Math.Abs(row - world.Row(a)) / 1700, 0.55, 1.3), 60);

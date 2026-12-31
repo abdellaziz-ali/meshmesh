@@ -154,6 +154,7 @@ public partial class War
         Func<Soldier, IEnumerator>? hit = null, Func<Soldier, IEnumerator>? kick = null)
     {
         yield return Raise(from, enemy);
+        if (Upset(from)) yield break;
         bool good = Hits(own, enemy, at, archer), back = !good && Parries(at);
         var shot = Launch(from, arm, at);
         if (thrown) from.Animal?.Hold(null);

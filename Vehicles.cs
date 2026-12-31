@@ -75,7 +75,7 @@ public partial class War
         }
         if (free)
         {
-            if (clock >= general.DazedUntil) Rearm(general);
+            if (clock >= general.DazedUntil) Rearm(general); else Also(Sober(general));
             general.Busy = false;
         }
         calling--;
@@ -103,7 +103,7 @@ public partial class War
     {
         (s.Busy, s.Away, s.Rides) = (false, false, false);
         (s.Body.Size, s.Body.Face) = (1, own.Way);
-        if (clock >= s.DazedUntil) Rearm(s);
+        if (clock >= s.DazedUntil) Rearm(s); else Also(Sober(s));
     }
 
     /// <summary>Everybody's sky has room for a few shots only. A vehicle goes before the soldiers. While the shot that decides is on its way it flies on, but holds its fire.</summary>
@@ -273,14 +273,14 @@ public partial class War
     IEnumerator Drop(Ride ride, Army own, Army enemy, Mark at)
     {
         var from = ride.Body;
-        var load = Enter(new Actor(18, 24, 15, kit.Finish == Finish.Toy ? Draw.WaterBalloon : Draw.Bomb) { Free = true, Floating = true, Size = 1.15 }, from.X, ride.Y - 6, from.At);
+        var load = Enter(new Actor(18, 24, 15, kit.Finish == Finish.Toy ? Draw.WaterBalloon : Draw.Bomb) { Free = true, Floating = true, Size = 1.15 }, from.X, Math.Max(0, from.Y - 6), from.At); // where it is drawn: a lower sky may hold it down
         load.Art.IsHitTestVisible = false;
         Say(ride.Crew.Body, Pick("خد دي!", "سلامات!"), Amber);
         // From above no fort helps.
         bool good = Chance(Campaign.Odds(own.Aim, archer: false, cover: false, smoke: clock < enemy.SmokeUntil));
         var ground = at.Body.At;
         double x = Math.Clamp(at.Body.X + (good ? 0 : (Chance(50) ? 1 : -1) * R(36, 52)), -ground.Width / 2 + 10, ground.Width / 2 - 10);
-        double row0 = world.Row(load), row = world.Row(ground, x), y0 = load.Y, y = !good ? 0 : at.Who is null ? 40 : 24;
+        double row0 = world.Row(load), row = world.Row(ground, x), y0 = load.Y, y = !good ? 0 : Math.Min(y0, at.Who is null ? 40 : 24);
         double seconds = Math.Clamp(Math.Sqrt(2 * Math.Max(0, y0 - y) / Actor.Gravity), 0.35, 0.8);
         var miss = new Miss();
         if (!good) Also(Dodge(at, load, miss));
@@ -401,9 +401,10 @@ public partial class War
         yield return Wait(Over ? 0.1 : 0.55);
         double End() => -way * Math.Max(0, ground.Reach - 18);
         double pace = Math.Max(75, Math.Abs(End() - tank.X) / 2.6), beat = 0;
+        var pushed = crew.Select((_, i) => way * Hands(i)).ToArray();
         for (double t = 0; t < 6 && Math.Abs(End() - tank.X) > 1; t += dt)
         {
-            double end = End();
+            double end = End(), before = tank.X;
             tank.X += Math.Clamp(end - tank.X, -1, 1) * Math.Min(Math.Abs(end - tank.X), pace * (Over ? 2 : 1) * dt);
             tank.Angle = Math.Sin(clock * 20) * 0.8;
             Rolled();
@@ -411,7 +412,9 @@ public partial class War
             {
                 var b = crew[i].Body;
                 b.Walks++;
-                (b.X, b.Face, b.Moving, b.Angle) = (Hands(i), -way, true, -way * 9);
+                // Those who had to begin in front of the tank walk slower than it goes, until it is ahead of them.
+                pushed[i] = Math.Min(pushed[i] - Math.Abs(tank.X - before) / 2, Behind(i));
+                (b.X, b.Face, b.Moving, b.Angle) = (way * pushed[i], -way, true, -way * 9);
             }
             if ((beat -= dt) < 0) { beat = 1.1; Say(Pick(crew.ToArray()).Body, Pick("هيلا هوب!", "زقوا!", "تقيلة أوي"), Green); }
             yield return null;
@@ -433,12 +436,9 @@ public partial class War
         }
         riding--;
 
-        // Where they push. On a shared island they stay in their own half.
-        double Hands(int i)
-        {
-            double at = way * tank.X + Tank.Wide / 2 * size + 6 + i * 20;
-            return way * (Shared ? Math.Min(at, -20 - (2 - i) * 16) : at);
-        }
+        // Where they push, seen in the direction of their army. On a shared island they begin in their own half.
+        double Behind(int i) => way * tank.X + Tank.Wide / 2 * size + 6 + i * 20;
+        double Hands(int i) => way * (Shared ? Math.Min(Behind(i), -20 - (2 - i) * 16) : Behind(i));
 
         void Rolled() => tank.Carry(ride.Manned ? driver.Animal : null);
 
@@ -621,7 +621,7 @@ public partial class War
     IEnumerator Dirty(Soldier s)
     {
         if (s.Animal is not { } x) yield break;
-        if (kit.Finish == Finish.Army) yield return Soot(x, 2.4); else Say(x, Pick("غرقت!", "ساقعة!"), Blue);
+        if (kit.Finish == Finish.Army) yield return Soot(x, 2.4); else Say(x, Pick("اتبليت!", "ساقعة!"), Blue);
     }
 
     /// <summary>A truce: the vehicle goes, and whoever sat in it will find its way home.</summary>
