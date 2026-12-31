@@ -384,6 +384,7 @@ public partial class War
 
         // It has had enough.
         var crew = new List<Soldier> { driver };
+        tank.Layer(7); // behind its smoke, and behind those who push it
         var smoke = Trail(tank);
         Say(tank, "كح كح", Amber);
         for (double t = 0; t < 0.9 && !Over; t += dt) { tank.Angle = Math.Sin(t * 45) * 2.5; Rolled(); yield return null; }

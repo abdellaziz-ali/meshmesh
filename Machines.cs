@@ -14,7 +14,7 @@ public abstract class Machine : Actor
     /// <summary>What can be seen of the animal lies between these two, measured from the top.</summary>
     readonly double roof, sill;
     readonly double middle;
-    readonly int seat;
+    int seat;
 
     /// <param name="seat">The layer of the animal. The two parts lie behind and before it.</param>
     /// <param name="middle">Where its head is, from the left.</param>
@@ -25,6 +25,14 @@ public abstract class Machine : Actor
         Front.Art.RenderTransform = Art.RenderTransform; // the same one: it turns and grows with the other part
         Art.IsHitTestVisible = Front.Art.IsHitTestVisible = false;
         Floating = true;
+    }
+
+    /// <summary>Nearer to the front or further back. The animal in it follows with the next move.</summary>
+    public void Layer(int seat)
+    {
+        this.seat = seat;
+        Panel.SetZIndex(Art, seat - 1);
+        Panel.SetZIndex(Front.Art, seat + 1);
     }
 
     /// <summary>A place on the drawing, as it is now on the stage: from the middle of the platform, and up from the ground.</summary>
@@ -93,7 +101,7 @@ public class Copter : Machine
     }
 }
 
-/// <summary>A small tank with one hatch. It stands behind the soldiers of its own island.</summary>
+/// <summary>A small tank with one hatch. It stands before the soldiers of its own island until it breaks down.</summary>
 public class Tank : Machine
 {
     public const double Wide = 126, High = 58, WithDriver = 92;
@@ -105,7 +113,7 @@ public class Tank : Machine
     /// <summary>1 right after a shot. The barrel comes forward again by itself.</summary>
     public double Kick;
 
-    public Tank(Side side, Finish finish) : base(Wide, High, 7, 62, 37, -200, 16)
+    public Tank(Side side, Finish finish) : base(Wide, High, 12, 62, 37, -200, 16)
     {
         Draw.TankBack(Art, finish);
         Front.Art.Put(Draw.Barrel(finish), 0, 0).RenderTransform = barrel;

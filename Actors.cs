@@ -526,7 +526,16 @@ public class Sign : Actor
         Text = words;
     }
 
-    public string Text { set => text.Text = value; }
+    public string Text { set { text.Text = value; text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); } }
+
+    /// <summary>It keeps its place, and what is said gives way to it.</summary>
+    public bool Fixed;
+    /// <summary>Hidden for a while by its own scene.</summary>
+    public bool Veiled;
+    /// <summary>How wide the dark part is that can be seen.</summary>
+    double Seen => Math.Min(W, text.DesiredSize.Width + 16) * Size;
+    /// <summary>Where it is on its platform: from the middle, and up from the ground.</summary>
+    public Rect Place => new(X - Seen / 2, Y, Seen, H * Size);
 }
 
 public static partial class Draw

@@ -344,7 +344,7 @@ public partial class War
         bool here = true, open = true;
         // The score would hide the helmet on its way up.
         Sign[] hidden = [.. scores.Values.SelectMany(s => s).Where(s => s.At == at)];
-        foreach (var score in hidden) score.Art.Opacity = 0;
+        foreach (var score in hidden) score.Veiled = true;
 
         // From far away, small at first, in a curve.
         for (double t = 0; t < 1.3; t += dt)
@@ -404,7 +404,7 @@ public partial class War
         yield return Fly(helmet, world.Row(x), head, 0.5, 8, 360);
         Exit(helmet);
         x.Dress(Draw.Helmet);
-        foreach (var score in hidden) score.Art.Opacity = 1;
+        foreach (var score in hidden) score.Veiled = false;
         yield return Shake(x, 0.35, 12, 34);
         yield return Talk(x, "كنا فين؟", 1.2);
         yield return Talk(judge, Pick("في الحرب!", "آه، الحرب!"), 0.9);

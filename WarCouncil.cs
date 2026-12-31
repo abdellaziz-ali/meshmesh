@@ -132,7 +132,7 @@ public partial class War
         // Over each of its islands. Two signs over one island must not touch.
         scores[army] = [.. army.All.GroupBy(s => s.Ground).Select(camp =>
         {
-            var (sign, first) = (Enter(new Sign(""), at: camp.Key), camp.First());
+            var (sign, first) = (Enter(new Sign("") { Fixed = true }, at: camp.Key), camp.First());
             Also(Hover(sign, first, Shared ? -army.Way * Math.Max(Math.Abs(first.Place), 78) : first.Place));
             return sign;
         })];
@@ -151,6 +151,9 @@ public partial class War
         while (true)
         {
             (sign.At, sign.X, sign.Y) = (over.Ground, x, Math.Min(over.Body.Tall + 28, over.Ground.Headroom - sign.H - 1));
+            // Near the top of the screen there is room for the score or for what is said over it, not for both.
+            var place = sign.Place;
+            sign.Art.Opacity = sign.Veiled || world.Signs(over.Ground).Any(s => !scores.Values.Any(own => own.Contains(s)) && s.Place.IntersectsWith(place)) ? 0 : 1;
             yield return null;
         }
     }

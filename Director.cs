@@ -97,7 +97,7 @@ public abstract class Director(World world)
         world.Emit(at ?? Here, art, x, y, vx, vy, life, pull);
 
     protected void Say(Actor who, string text, string color) =>
-        Emit(Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.Tall * who.Size + 13, who.Face * 4, 5, 1.3, 0, who.At);
+        world.Speak(who.At, Letters(text, 13, color), who.X + who.Face * 15 - 4, who.Y + who.Tall * who.Size + 13, who.Face * 4, 5, 1.3);
 
     protected void Dot(double x, double y, double vx, double vy, double size, string color, double life, double pull = 0, bool hollow = false, Spot? at = null) =>
         Emit(new Ellipse { Width = size, Height = size, Fill = hollow ? null : Draw.Paint(color), Stroke = Draw.Paint(color), StrokeThickness = 1 }, x, y, vx, vy, life, pull, at);

@@ -37,10 +37,14 @@ public abstract partial class Act(World world, Pet[] cast) : Director(world)
     protected IEnumerator Talk(Actor who, string text, double seconds = 1.7)
     {
         var sign = Enter(new Sign(text), at: who.At);
+        double lift = 0;
         for (double t = 0; t < seconds; t += dt)
         {
             (sign.At, sign.X) = (who.At, who.X);
-            sign.Y = Math.Min(who.Y + who.Tall + 10, who.At.Headroom - sign.H - 1);
+            double top = who.At.Headroom - 1, y = Math.Min(who.Y + who.Tall + 10, top - sign.H);
+            sign.Y = Math.Min(y + lift, top - sign.H);
+            // Over the score, and it stays up there. Without room for both the score goes away.
+            if (World.Above(sign.Place, [.. world.Signs(who.At).Where(s => s != sign && s.Fixed).Select(s => s.Place)], top) is { } free && free > sign.Y) (sign.Y, lift) = (free, free - y);
             yield return null;
         }
         Exit(sign);
