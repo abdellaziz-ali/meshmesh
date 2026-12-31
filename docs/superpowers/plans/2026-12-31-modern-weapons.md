@@ -4,7 +4,7 @@
 
 **Goal:** Modern weapons, vehicles and surprises in the animals' wars, with a setting for which weapons are used and one for their look.
 
-**Architecture:** What a weapon does moves from the species to the soldier's weapon (`Tool`). Pure rules (who gets what) live in `Kit.cs`, tested without WPF. Every drawing takes its colours from the chosen `Style`. Effects (explosion, bullet, soot, parachute) are helpers of `Act` in one file, used by weapons, vehicles and surprises.
+**Architecture:** What a weapon does moves from the species to the soldier's weapon (`Weapon`). Pure rules (who gets what) live in `Kit.cs`, tested without WPF. Every drawing takes its colours from the chosen `Finish`. Effects (explosion, bullet, soot, parachute) are helpers of `Act` in one file, used by weapons, vehicles and surprises.
 
 **Tech Stack:** C#, WPF, .NET 10, no new packages.
 
@@ -16,7 +16,7 @@
 - Short war at most 75 s, massive at most 150 s, preparation 15 to 30 s, truce about 3 s, a surprise between the acts at most 14 s.
 - At most 90 particles at once: whatever must be seen is a prop or a Sign, never a particle. At most 8 shots in the air in the massive war.
 - Props over the islands let clicks through (`Art.IsHitTestVisible = false`) and never cover the text of an island.
-- With `Arsenal.Own` and `Style.Toy` the wars look and behave exactly as before this plan.
+- With `Arsenal.Own` and `Finish.Toy` the wars look and behave exactly as before this plan.
 - War settings never enter Share or WidgetConfig. Existing tests stay unchanged and pass.
 - Text is Egyptian Arabic, short and funny.
 - Everything that leaves the stage does so through `Enter`/`Exit`, so that a truce or cut at any frame leaves nothing behind and everybody at home in its own clothes.
@@ -39,26 +39,26 @@
 **Produces (exact):**
 ```csharp
 public enum Arsenal { Both, Own, Modern }      // which weapons
-public enum Style { Toy, Army }                // how they look
-public enum Tool { Own, Pistol, Sniper, Gun, Bazooka, Grenade }
-public readonly record struct Kit(Arsenal Arsenal, Style Style)
+public enum Finish { Toy, Army }                // how they look
+public enum Weapon { Own, Pistol, Sniper, Gun, Bazooka, Grenade }
+public readonly record struct Kit(Arsenal Arsenal, Finish Finish)
 {
     public bool Modern => Arsenal != Arsenal.Own;
     /// The weapons of an army, the general first. sniper: it has one for certain (it won the training).
-    public Tool[] Deal(int soldiers, bool sniper, Random dice);
+    public Weapon[] Deal(int soldiers, bool sniper, Random dice);
 }
-// WarChoices: public Arsenal Weapons { get; set; }  public Style Style { get; set; }  public Kit Kit => new(Weapons, Style);
-// Armory: static Arm Of(Species kind, Style style); static Arm Of(Tool tool, Species kind, Style style);
-// Soldier: public Tool Tool; public Arm Arm (set in Recruit and Dummy, hay for a dummy)
+// WarChoices: public Arsenal Weapons { get; set; }  public Finish Finish { get; set; }  public Kit Kit => new(Weapons, Finish);
+// Armory: static Arm Of(Species kind, Finish finish); static Arm Of(Weapon weapon, Species kind, Finish finish);
+// Soldier: public Weapon Weapon; public Arm Arm (set in Recruit and Dummy, hay for a dummy)
 // World.Kit { get; set; } set by MainWindow before each Muster or Rehearse; War and Drill take it in their constructor and expose `Kit kit`.
 ```
-Until Task 3, `Armory.Of(Tool, ...)` gives plain placeholder drawings for the five modern tools, and `War.Use` lets each of them shoot one ordinary shot.
+Until Task 3, `Armory.Of(Weapon, ...)` gives plain placeholder drawings for the five modern tools, and `War.Use` lets each of them shoot one ordinary shot.
 
-- [ ] **Step 1: failing tests** for `Kit.Deal`, each over 500 seeds and 1 to 6 soldiers: length is right; `Own` gives only `Tool.Own`; `Modern` gives no `Tool.Own`; `Both`: with two or more soldiers the general has `Own`, and the number of modern ones is `soldiers / 2` (rounded down); one soldier alone gets either in both ways over the seeds; at most one Sniper and one Bazooka; never only grenades (one soldier never gets a Grenade); `sniper: true` with `Modern` true gives exactly one Sniper (with `Both` and one soldier: that soldier has it).
+- [ ] **Step 1: failing tests** for `Kit.Deal`, each over 500 seeds and 1 to 6 soldiers: length is right; `Own` gives only `Weapon.Own`; `Modern` gives no `Weapon.Own`; `Both`: with two or more soldiers the general has `Own`, and the number of modern ones is `soldiers / 2` (rounded down); one soldier alone gets either in both ways over the seeds; at most one Sniper and one Bazooka; never only grenades (one soldier never gets a Grenade); `sniper: true` with `Modern` true gives exactly one Sniper (with `Both` and one soldier: that soldier has it).
 - [ ] **Step 2: failing tests** for the choices: defaults `(Both, Toy)`; an old file without them, null, unknown numbers and unknown names give the defaults and keep the rest of the file; they survive export and import; the "fields of a share" tests unchanged.
-- [ ] **Step 3:** implement; `Use` switches on `from.Tool` first and on the species only for `Tool.Own`. Parry, Snack, Smoke, Roar, Peels and `Load` ask for `Tool.Own` as well as the species. The army that won the training (`edge.Aim`) has the sniper in a massive war.
-- [ ] **Step 4:** the twelve existing weapons in `Style.Army`: what is made (launchers, cannons, handles, slingshot, bow, catapult, sword hilt) black and olive with a metal gleam and a camouflage patch; food, bone, bamboo, yarn and water keep their colours. One drawing per weapon with colours from the style, and one delegate per weapon and style, because `Gear` keeps its 3D pieces by delegate.
-- [ ] **Step 5:** the page الحرب: الأسلحة (الاتنين · أسلحتهم المضحكة · أسلحة حديثة) and شكل الأسلحة (ألوان فاقعة · عسكري), with a small picture of two weapons in the chosen look. The change counts from the next war or preparation, with no rebuild. `--arms` takes `army` and a `Tool` name as options, to look at any weapon in any look.
+- [ ] **Step 3:** implement; `Use` switches on `from.Weapon` first and on the species only for `Weapon.Own`. Parry, Snack, Smoke, Roar, Peels and `Load` ask for `Weapon.Own` as well as the species. The army that won the training (`edge.Aim`) has the sniper in a massive war.
+- [ ] **Step 4:** the twelve existing weapons in `Finish.Army`: what is made (launchers, cannons, handles, slingshot, bow, catapult, sword hilt) black and olive with a metal gleam and a camouflage patch; food, bone, bamboo, yarn and water keep their colours. One drawing per weapon with colours from the style, and one delegate per weapon and style, because `Gear` keeps its 3D pieces by delegate.
+- [ ] **Step 5:** the page الحرب: الأسلحة (الاتنين · أسلحتهم المضحكة · أسلحة حديثة) and شكل الأسلحة (ألوان فاقعة · عسكري), with a small picture of two weapons in the chosen look. The change counts from the next war or preparation, with no rebuild. `--arms` takes `army` and a `Weapon` name as options, to look at any weapon in any look.
 - [ ] **Step 6:** proof that nothing changed for `Own` + `Toy`: the drawings are the same, and many fast wars run as before.
 
 ### Task 2: Effects
