@@ -16,7 +16,8 @@ public partial class App : Application
         // --update (install a newer version at once, without waiting for a quiet moment),
         // --play <n> (open with scene n of the main island), --party <Fireworks|Explosion> (celebrate at once),
         // --gallery <address> (another gallery, used for testing),
-        // --arms (the animals of the main island stand still with their weapons, only to look at them),
+        // --arms [army] [Pistol|Sniper|Gun|Bazooka|Grenade] (the animals of the main island stand still with their weapons, only to
+        // look at them: their own or the one that is named, in bright colours or in the military look),
         // --war <short|massive> (go to war at once; short:Ambush-Siege gives the two armies their plans, and
         // massive:Ambush-Siege-Left-Right-Left also who strikes first, who has more hearts and who aims better),
         // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once)
@@ -30,7 +31,7 @@ public partial class App : Application
         if (!first) { Shutdown(); return; }
         int gallery = Array.IndexOf(e.Args, "--gallery");
         if (gallery >= 0 && gallery + 1 < e.Args.Length) Gallery.Use(e.Args[gallery + 1]);
-        var window = new MainWindow(new Store(data)) { Arms = e.Args.Contains("--arms") };
+        var window = new MainWindow(new Store(data)) { Arms = Arms(e.Args) };
         window.Show();
         if (e.Args.Contains("--update")) window.UpdateNow();
         int play = Array.IndexOf(e.Args, "--play");
@@ -44,6 +45,18 @@ public partial class App : Application
         int party = Array.IndexOf(e.Args, "--party");
         if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))
             window.Dispatcher.BeginInvoke(() => window.Celebrate(blast, "تجربة!", false), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    /// <summary>Which weapon to show, and how it looks. Null when it was not asked for.</summary>
+    static (Weapon, Finish)? Arms(string[] args)
+    {
+        int at = Array.IndexOf(args, "--arms");
+        if (at < 0) return null;
+        var (weapon, finish) = (Weapon.Own, Finish.Toy);
+        foreach (string option in args.Skip(at + 1).TakeWhile(a => !a.StartsWith("--")))
+            if (Enum.TryParse(option, true, out Finish look)) finish = look;
+            else if (Enum.TryParse(option, true, out Weapon named)) weapon = named;
+        return (weapon, finish);
     }
 
     /// <summary>Let another copy run while this one is on its way out.</summary>

@@ -351,9 +351,9 @@ public partial class World
     }
 
     /// <summary>The animals of the main island show their weapons until the program closes.</summary>
-    public void ShowArms()
+    public void ShowArms(Weapon weapon, Finish finish)
     {
-        if (Living(Home) is { Length: > 0 } mates) Begin(new Plan("", mates, false, () => new Group(this, mates, g => g.Arms())));
+        if (Living(Home) is { Length: > 0 } mates) Begin(new Plan("", mates, false, () => new Group(this, mates, g => g.Arms(weapon, finish))));
     }
 
     /// <summary>For each animal of one island, everybody it can trade places with.</summary>

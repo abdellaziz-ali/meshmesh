@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using static AttendanceIsland.Look;
 
 namespace AttendanceIsland;
@@ -22,6 +23,8 @@ public partial class SettingsWindow
                 : "مفيش حروب تاني النهارده.";
         }
         Say();
+        var sample = new Canvas { Width = 90, Height = 34, ClipToBounds = true, FlowDirection = FlowDirection.LeftToRight };
+        ShowWeapons(sample, W().Finish);
         static bool Number(string text, int most, out int n) => int.TryParse(text, out n) && n >= 1 && n <= most;
         Add(Card(Title("حروب الحيوانات"),
             Row(Switch("الحيوانات تحارب", W().On, on => { Change(() => W().On = on, rebuild: false); Say(); })),
@@ -40,7 +43,23 @@ public partial class SettingsWindow
                 Say();
                 return true;
             }, 2), Label("(من 1 لعدد الحروب)")),
+            Row(Label("الأسلحة", 130), Pick("الأسلحة", 170, (int)W().Weapons, i => Change(() => W().Weapons = (Arsenal)i, rebuild: false), "الاتنين", "أسلحتهم المضحكة", "أسلحة حديثة")),
+            Row(Label("شكل الأسلحة", 130), Pick("شكل الأسلحة", 170, (int)W().Finish, i => { Change(() => W().Finish = (Finish)i, rebuild: false); ShowWeapons(sample, W().Finish); }, "ألوان فاقعة", "عسكري"), sample),
             Row(Button("جرّب حرب سريعة", () => war(false)), Button("جرّب الحرب الكبيرة", () => war(true))),
             next));
+    }
+
+    /// <summary>Two weapons in this look, so that nobody has to start a war to see it.</summary>
+    static void ShowWeapons(Canvas sample, Finish finish)
+    {
+        sample.Children.Clear();
+        double left = 0;
+        foreach (var kind in new[] { Species.Elephant, Species.Rabbit })
+        {
+            var one = new Canvas { RenderTransform = new MatrixTransform(0.95, 0, 0, 0.95, left - 31, 7) };
+            Armory.Of(kind, finish).Weapon(one);
+            sample.Children.Add(one);
+            left += 50;
+        }
     }
 }

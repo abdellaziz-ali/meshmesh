@@ -21,8 +21,8 @@ public partial class MainWindow : Window
     IslandView island = null!;
     SettingsWindow? settings;
     DateTime lastTick = DateTime.Now;
-    /// <summary>The animals of the main island only show their weapons.</summary>
-    public bool Arms;
+    /// <summary>The animals of the main island only show their weapons: this one, in this look.</summary>
+    public (Weapon Weapon, Finish Finish)? Arms;
     /// <summary>A celebration waiting for the user to be back, or to leave a full-screen program.</summary>
     string? owed;
 
@@ -266,7 +266,7 @@ public partial class MainWindow : Window
         if (parts[0] is not ("short" or "massive")) return;
         this.order = null;
         T? Of<T>(int i) where T : struct => Enum.TryParse(parts.ElementAtOrDefault(i), true, out T found) ? found : null;
-        world?.Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive),
+        Muster(new Call(parts[0] == "short" ? Alarm.Short : Alarm.Massive),
             new Edge { Left = Of<Tactic>(1), Right = Of<Tactic>(2), First = Of<Side>(3), Stock = Of<Side>(4), Aim = Of<Side>(5) });
     }
 
@@ -274,7 +274,9 @@ public partial class MainWindow : Window
     public void Rehearse(Moment moment)
     {
         order = null;
-        world?.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
+        if (world is null) return;
+        world.Kit = hub.Config.War.Kit;
+        world.Rehearse(moment, new Campaign(new State(), () => new(), () => 8).Prepare(moment, Random.Shared));
     }
 
     // ---- Wars ----
@@ -288,8 +290,16 @@ public partial class MainWindow : Window
     {
         if (world is not { CanFight: true, Fighting: null } || Unwelcome) return; // it would stop at once
         // It may cut off a scheduled preparation, which is then asked for again. So the order is forgotten after that.
-        world.Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island, atOnce: true);
+        Muster(new Call(massive ? Alarm.Massive : Alarm.Short), new Edge(), island, atOnce: true);
         order = null;
+    }
+
+    /// <summary>With the weapons that are chosen now.</summary>
+    void Muster(Call call, Edge edge, int? island = null, bool atOnce = false)
+    {
+        if (world is null) return;
+        world.Kit = hub.Config.War.Kit;
+        world.Muster(call, edge, island, atOnce);
     }
 
     /// <summary>An island needs the user, or a full-screen program runs.</summary>
@@ -313,7 +323,7 @@ public partial class MainWindow : Window
         if (calm && world is { CanFight: true, Mustering: false } && hub.Campaign.Due(now) is { } call)
         {
             order = call;
-            world.Muster(call, call switch
+            Muster(call, call switch
             {
                 { Kind: Alarm.Massive } => state.War!.Edge,
                 { Moment: { } moment } => hub.Campaign.Prepare(moment, Random.Shared),
@@ -382,7 +392,7 @@ public partial class MainWindow : Window
         world.BattleBegan += BattleBegan;
         world.Ended += SceneEnded;
         hub.OnScreen = [.. world.Islands];
-        if (Arms) world.ShowArms();
+        if (Arms is { } arms) world.ShowArms(arms.Weapon, arms.Finish);
         Tick();
     }
 

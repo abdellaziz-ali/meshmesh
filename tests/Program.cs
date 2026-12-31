@@ -438,6 +438,42 @@ foreach (var (name, json) in new[] {
     Check("a damaged war day: " + name, ((Call?)null, (DateTime?)T(28, 9), true), (broken.Due(T(28, 8, 55)), broken.Next(T(28, 8, 55)), loaded.War!.Edge.Left is not null));
 }
 
+// The weapons of an army, the general first, over many throws of the dice.
+IEnumerable<Weapon[]> Dealt(Arsenal arsenal, int soldiers, bool sniper = false) => Enumerable.Range(0, 500).Select(seed => new Kit(arsenal, Finish.Toy).Deal(soldiers, sniper, new Random(seed)));
+bool Always(Arsenal arsenal, Func<Weapon[], int, bool> holds, int from = 1, bool sniper = false) => Enumerable.Range(from, 7 - from).All(n => Dealt(arsenal, n, sniper).All(w => holds(w, n)));
+var arsenals = Enum.GetValues<Arsenal>();
+Check("a weapon for everybody", true, arsenals.All(k => Always(k, (w, n) => w.Length == n) && Always(k, (w, n) => w.Length == n, sniper: true)));
+Check("funny weapons only", true, Always(Arsenal.Own, (w, _) => w.All(x => x == Weapon.Own)) && Always(Arsenal.Own, (w, _) => w.All(x => x == Weapon.Own), sniper: true));
+Check("modern weapons only", true, Always(Arsenal.Modern, (w, _) => !w.Contains(Weapon.Own)));
+Check("both: the general keeps its own", true, Always(Arsenal.Both, (w, _) => w[0] == Weapon.Own, from: 2) && Always(Arsenal.Both, (w, _) => w[0] == Weapon.Own, from: 2, sniper: true));
+Check("both: half of them modern", true, Always(Arsenal.Both, (w, n) => w.Count(x => x != Weapon.Own) == n / 2, from: 2));
+Check("both: any soldier may get one", true, Enumerable.Range(1, 5).All(i => Dealt(Arsenal.Both, 6).Any(w => w[i] != Weapon.Own)));
+Check("both: a lone animal gets either", 2, Dealt(Arsenal.Both, 1).Select(w => w[0] == Weapon.Own).Distinct().Count());
+Check("one sniper and one bazooka at most", true, arsenals.All(k => new[] { false, true }.All(s => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) < 2 && w.Count(x => x == Weapon.Bazooka) < 2, sniper: s))));
+Check("never only grenades", true, arsenals.All(k => new[] { false, true }.All(s => Always(k, (w, _) => w.Any(x => x != Weapon.Grenade), sniper: s))));
+Check("every modern weapon is used", 5, Dealt(Arsenal.Modern, 3).SelectMany(w => w).Distinct().Count());
+Check("who won the training has the sniper", true, new[] { Arsenal.Both, Arsenal.Modern }.All(k => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) == 1, sniper: true)));
+Check("nobody to arm", 0, new Kit(Arsenal.Modern, Finish.Army).Deal(0, true, new Random(1)).Length);
+
+Check("both kinds in bright colours at first", (Arsenal.Both, Finish.Toy, new Kit(Arsenal.Both, Finish.Toy)), (new WarChoices().Weapons, new WarChoices().Finish, new WarChoices().Kit));
+foreach (var (name, chosenKit) in new[] {
+    ("an old file", ""),
+    ("null", """, "Weapons": null, "Finish": null"""),
+    ("unknown numbers", """, "Weapons": 9, "Finish": -1"""),
+    ("unknown names", """, "Weapons": "Lasers", "Finish": "Golden" """),
+    ("something else", """, "Weapons": { "a": [1] }, "Finish": [true]""") })
+{
+    var c = Config.Import($$"""{ "City": "Doha", "Profiles": [{ "Name": "Mine" }], "War": { "PerDay": 7{{chosenKit}}, "Massive": 2 } }""");
+    Check("weapons of a config with " + name, (Arsenal.Both, Finish.Toy, 7, 2, "Mine", "Doha"), c is null ? default : (c.War.Weapons, c.War.Finish, c.War.PerDay, c.War.Massive, c.Profile.Name, c.City));
+}
+var armedConfig = new Config { War = new WarChoices { Weapons = Arsenal.Modern, Finish = Finish.Army } };
+Check("the choice of weapons is exported", new Kit(Arsenal.Modern, Finish.Army), Config.Import(armedConfig.Export())!.War.Kit);
+Check("and written by name, without the kit", true, armedConfig.Export() is var file && file.Contains("\"Weapons\": \"Modern\"") && file.Contains("\"Finish\": \"Army\"") && !file.Contains("\"Kit\""));
+foreach (var f in Directory.GetFiles(dir, "config.json*")) File.Delete(f);
+File.WriteAllText(Path.Combine(dir, "config.json"), """{ "Profiles": [{ "Name": "Mine" }], "War": { "Weapons": "Lasers", "Finish": "Army" } }""");
+var kept = store.LoadConfig(new State());
+Check("an unknown weapon does not damage the file", ("Mine", Finish.Army, 0), (kept.Profile.Name, kept.War.Finish, Directory.GetFiles(dir, "config.json.damaged-*").Length));
+
 string place = Path.Combine(dir, "place"), own = Path.Combine(dir, "own");
 Check("data goes beside the program", Path.Combine(place, "AttendanceIsland data"), Store.Folder(place + Path.DirectorySeparatorChar, own));
 Check("nothing left by the write test", 0, Directory.GetFiles(Path.Combine(place, "AttendanceIsland data")).Length);
