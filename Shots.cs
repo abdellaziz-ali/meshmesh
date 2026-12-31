@@ -57,7 +57,7 @@ public partial class War
         var at = own.Besieging && enemy.Fort is { } fort ? new Mark(fort, null) : new Mark(who.Body, who);
         var arm = from.Arm;
         if (at.Who is not null && Tempting(enemy, from, who) is { } ride) return ShootAt(from, own, enemy, ride);
-        if (who.Rides && at.Who is not null) return Lost(from); // nobody shoots at a parachute
+        if (who.Rides && at.Who is not null) return Lost(from, who); // nobody shoots at a parachute, or at somebody who pushes
         if (from.Animal is null) return Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 60, 360));
         return from.Weapon switch
         {

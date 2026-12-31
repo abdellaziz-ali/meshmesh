@@ -101,7 +101,7 @@ public class Tank : Machine
     public const double MuzzleX = 126, MuzzleY = 18;
     readonly TranslateTransform barrel = new();
     readonly RotateTransform[] wheels;
-    double last = double.NaN;
+    double last = double.NaN, then;
     /// <summary>1 right after a shot. The barrel comes forward again by itself.</summary>
     public double Kick;
 
@@ -124,7 +124,8 @@ public class Tank : Machine
         last = X;
         foreach (var wheel in wheels) wheel.Angle += way * 180 / Math.PI / 6.5;
         barrel.X = -13 * Kick;
-        Kick = Math.Max(0, Kick - 0.12);
+        Kick = Math.Max(0, Kick - 3.6 * (clock - then));
+        then = clock;
         base.Pose(clock);
     }
 }

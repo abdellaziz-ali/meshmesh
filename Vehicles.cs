@@ -107,12 +107,14 @@ public partial class War
     }
 
     /// <summary>Everybody's sky has room for a few shots only. A vehicle goes before the soldiers.</summary>
-    IEnumerator Room(Ride ride)
+    IEnumerator Room(Ride ride, Func<IEnumerator> shoot)
     {
         waiting++;
         while (flying >= Crowd && !Over && ride.Hits < Enough) { Sway(ride); yield return null; }
         waiting--;
+        if (Over || ride.Hits >= Enough) yield break; // too late for this one
         flying++;
+        Also(shoot());
     }
 
     // ---- The helicopter ----
@@ -166,8 +168,8 @@ public partial class War
                 var at = Aimed(enemy, pilot);
                 yield return Reach(world.Row(at.Body), over: false);
                 if (Over || ride.Hits >= Enough) yield break;
-                yield return Room(ride);
-                Also(Drop(ride, own, enemy, at));
+                yield return Room(ride, () => Drop(ride, own, enemy, at));
+                if (Over || ride.Hits >= Enough) yield break;
                 var spot = copter.At;
                 double on = Math.Clamp(copter.X + (copter.Face < 0 ? -1 : 1) * R(90, 140), 80 - spot.Middle, Math.Max(80 - spot.Middle, spot.Area.Width - spot.Middle - 80));
                 yield return Cruise(ride, world.Row(spot, on), ride.Y, 0.6);
@@ -231,7 +233,8 @@ public partial class War
     {
         var m = ride.Body;
         ride.Shock = Math.Max(0, ride.Shock - dt * 1.6);
-        m.Y = ride.Y + Math.Sin(clock * 5) * 1.6 * Math.Min(1, ride.Y / 20);
+        // The sky may get lower meanwhile.
+        m.Y = Math.Min(ride.Y + Math.Sin(clock * 5) * 1.6 * Math.Min(1, ride.Y / 20), Math.Max(3, m.At.Headroom - Copter.High * m.Size - 2));
         m.Angle = ride.Lean + Math.Sin(clock * 38) * 13 * ride.Shock;
         m.Carry(ride.Manned ? ride.Crew.Animal : null);
     }
@@ -354,10 +357,11 @@ public partial class War
         if (driver is null) { riding--; yield break; }
 
         var (body, ground, way) = (driver.Body, driver.Ground, own.Way);
-        double reach = ground.Reach, size = Math.Min(Shared ? 0.8 : 1, (ground.Headroom - 4) / Tank.WithDriver);
+        double size = Math.Min(Shared ? 0.8 : 1, (ground.Headroom - 4) / Tank.WithDriver);
         // Never into the other half of an island that both share.
-        double front = Shared ? Math.Max(-reach, -66) : reach - 50, back = Math.Max(-reach, front - 100);
-        var tank = Bring(new Tank(own.Side, kit.Finish) { Size = size, Face = way }, way * back, -Tank.High * size - 4, ground);
+        // The island gets wider and narrower with its panel, so every place is asked for anew.
+        double Front() => Shared ? Math.Max(-ground.Reach, -66) : ground.Reach - 50;
+        var tank = Bring(new Tank(own.Side, kit.Finish) { Size = size, Face = way }, way * Math.Max(-ground.Reach, Front() - 100), -Tank.High * size - 4, ground);
         var ride = own.Ride = new Ride(tank, driver);
         for (; tank.Y < 0; tank.Y += 110 * dt) { tank.Carry(null); yield return null; }
         tank.Y = 0;
@@ -370,10 +374,10 @@ public partial class War
         Say(body, Pick("وسّع يا جدع!", "بيب بيب!"), Amber);
         for (int i = 0; i < 2 && !Over; i++)
         {
-            yield return Drive(way * (front - 26 * (1 - i)), 80);
+            yield return Drive(() => way * Math.Max(-ground.Reach, Front() - 26 * (1 - i)), 80);
             if (Over) break;
-            yield return Room(ride);
-            Also(Fire(ride, own, enemy));
+            yield return Room(ride, () => Fire(ride, own, enemy));
+            if (Over) break;
             yield return Recoil();
         }
         ride.Out = false;
@@ -387,17 +391,19 @@ public partial class War
         Say(body, Pick("عطلت!", "البنزين خلص!"), Red);
         Alight(ride);
         Also(Grow(body, size, 1, 0.3));
-        yield return Leap(body, ground, tank.X + way * Hands(0));
+        yield return Leap(body, ground, Hands(0));
         foreach (var s in own.All.Where(s => s.Ground == ground && s.Animal is not null && Ready(s) && !s.Body.InAir).Take(Over ? 0 : 2))
         {
             s.Busy = true;
             crew.Add(s);
-            Also(March(s.Body, tank.X + way * Hands(crew.Count - 1), 0.5));
+            Also(March(s.Body, Hands(crew.Count - 1), 0.5));
         }
         yield return Wait(Over ? 0.1 : 0.55);
-        double end = -way * (reach - 18), pace = Math.Max(75, Math.Abs(end - tank.X) / 2.6), beat = 0;
-        while (Math.Abs(end - tank.X) > 1)
+        double End() => -way * Math.Max(0, ground.Reach - 18);
+        double pace = Math.Max(75, Math.Abs(End() - tank.X) / 2.6), beat = 0;
+        for (double t = 0; t < 6 && Math.Abs(End() - tank.X) > 1; t += dt)
         {
+            double end = End();
             tank.X += Math.Clamp(end - tank.X, -1, 1) * Math.Min(Math.Abs(end - tank.X), pace * (Over ? 2 : 1) * dt);
             tank.Angle = Math.Sin(clock * 20) * 0.8;
             Rolled();
@@ -405,7 +411,7 @@ public partial class War
             {
                 var b = crew[i].Body;
                 b.Walks++;
-                (b.X, b.Face, b.Moving, b.Angle) = (tank.X + way * Hands(i), -way, true, -way * 9);
+                (b.X, b.Face, b.Moving, b.Angle) = (Hands(i), -way, true, -way * 9);
             }
             if ((beat -= dt) < 0) { beat = 1.1; Say(Pick(crew.ToArray()).Body, Pick("هيلا هوب!", "زقوا!", "تقيلة أوي"), Green); }
             yield return null;
@@ -427,15 +433,20 @@ public partial class War
         }
         riding--;
 
-        double Hands(int i) => Tank.Wide / 2 * size + 6 + i * 20;
+        // Where they push. On a shared island they stay in their own half.
+        double Hands(int i)
+        {
+            double at = way * tank.X + Tank.Wide / 2 * size + 6 + i * 20;
+            return way * (Shared ? Math.Min(at, -20 - (2 - i) * 16) : at);
+        }
 
         void Rolled() => tank.Carry(ride.Manned ? driver.Animal : null);
 
-        IEnumerator Drive(double x, double speed)
+        IEnumerator Drive(Func<double> goal, double speed)
         {
-            while (!Over && Math.Abs(x - tank.X) > 1)
+            for (double t = 0; t < 6 && !Over && Math.Abs(goal() - tank.X) > 1; t += dt)
             {
-                tank.X += Math.Clamp(x - tank.X, -speed * dt, speed * dt);
+                tank.X += Math.Clamp(goal() - tank.X, -speed * dt, speed * dt);
                 tank.Y = Math.Abs(Math.Sin(clock * 24)) * 1.2;
                 Rolled();
                 yield return null;
@@ -533,10 +544,10 @@ public partial class War
         if (ride.Out) Say(ride.Crew.Body, Pick("هاها", "ولا الهوا"), Green);
     }
 
-    /// <summary>The only enemy is climbing in or floating home: there is nothing to aim at for a moment.</summary>
-    IEnumerator Lost(Soldier from)
+    /// <summary>The only enemy is climbing in, floating home or pushing its tank: they let it be for a moment.</summary>
+    IEnumerator Lost(Soldier from, Soldier who)
     {
-        Say(from.Body, Pick("راح فين؟", "؟"), Blue);
+        Say(from.Body, who.Body.Free ? Pick("راح فين؟", "؟") : Pick("هو بيعمل إيه؟", "استنوا يخلص!"), Blue);
         yield return Shake(from.Body, 0.6, 7, 14);
     }
 
@@ -612,7 +623,7 @@ public partial class War
     }
 
     /// <summary>It is still up there, with or without its helicopter.</summary>
-    bool Aloft(Animal x) => x.Free && x.Y > 30 && new[] { left, right }.Any(a => a?.Ride is { Flies: true } ride && ride.Crew.Animal == x);
+    bool Aloft(Animal x) => x.Free && x.Y > 30 && new[] { left, right }.Any(a => a?.Ride is { Flies: true } ride && ride.Crew.Rides && ride.Crew.Animal == x);
 
     // ---- The parade ----
 
