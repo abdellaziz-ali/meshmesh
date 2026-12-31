@@ -21,7 +21,7 @@ public static class Gear
 
     public static (On Where, Model3DGroup Piece) Of(Action<Canvas> draw, Species kind)
     {
-        bool fitted = draw == Draw.Shades || draw == Draw.Glasses || draw == Draw.TopHat || draw == Draw.Crown || draw == Draw.ShowerCap || draw == Draw.NightCap || draw == Draw.WoolHat || draw == Draw.PeelHat || draw == Draw.Helmet || draw == Draw.Disguise || draw == Draw.Scarf || draw == Draw.LongScarf;
+        bool fitted = draw == Draw.Shades || draw == Draw.Glasses || draw == Draw.TopHat || draw == Draw.Crown || draw == Draw.ShowerCap || draw == Draw.NightCap || draw == Draw.WoolHat || draw == Draw.PeelHat || draw == Draw.Helmet || draw == Draw.GoldHelmet || draw == Draw.Disguise || draw == Draw.Scarf || draw == Draw.LongScarf;
         var key = (draw, fitted ? kind : (Species?)null);
         return made.TryGetValue(key, out var known) ? known : made[key] = Make(draw, kind);
     }
@@ -38,7 +38,8 @@ public static class Gear
         if (draw == Draw.WoolHat) return (On.Head, Cap(top, wide, "#3E9AD0", "#FFFFFF", dots: false, pom: true));
         if (draw == Draw.NightCap) return (On.Head, NightCap(top, wide));
         if (draw == Draw.PeelHat) return (On.Head, Peel(top));
-        if (draw == Draw.Helmet) return (On.Head, Helmet(top, wide));
+        if (draw == Draw.Helmet) return (On.Head, Helmet(top, wide, "#7DB83C", "#5C8F28", "#FFCF3A"));
+        if (draw == Draw.GoldHelmet) return (On.Head, Helmet(top, wide, "#FFC52E", "#D98E12", "#E5383B"));
         if (draw == Draw.Disguise) return (On.Head, Disguise(kind));
         if (draw == Draw.Scarf) return (On.Body, Scarf(1));
         if (draw == Draw.LongScarf) return (On.Body, Scarf(4));
@@ -137,11 +138,11 @@ public static class Gear
     }
 
     /// <summary>A round helmet with a wide edge and a star in front.</summary>
-    static Model3DGroup Helmet(double top, double wide)
+    static Model3DGroup Helmet(double top, double wide, string shell, string rim, string star)
     {
         double low = top - 0.18, r = 0.52 * wide, high = 0.44;
-        var clay = new Clay().Add(Paints.Plain("#7DB83C", true), Sculpt.Turned(24, [.. Dome.Select(d => (d.Item1 * r, d.Item2 * high))]), Place(0, low, 0.03, 0));
-        clay.Add(Paints.Plain("#5C8F28", true), Sculpt.Turned(24, (r * 0.96, 0.06), (r + 0.03, 0.05), (r + 0.13, -0.01), (r + 0.13, -0.05), (r * 0.94, -0.04)), Place(0, low, 0.03, 0));
+        var clay = new Clay().Add(Paints.Plain(shell, true), Sculpt.Turned(24, [.. Dome.Select(d => (d.Item1 * r, d.Item2 * high))]), Place(0, low, 0.03, 0));
+        clay.Add(Paints.Plain(rim, true), Sculpt.Turned(24, (r * 0.96, 0.06), (r + 0.03, 0.05), (r + 0.13, -0.01), (r + 0.13, -0.05), (r * 0.94, -0.04)), Place(0, low, 0.03, 0));
         // The star lies on the slope of the dome.
         const double slope = 0.62;
         var middle = V(0, low + Math.Sin(slope) * high, 0.03 + Math.Cos(slope) * r);
@@ -149,7 +150,7 @@ public static class Gear
         for (int i = 0; i < 5; i++)
         {
             double a = i * 2 * Math.PI / 5;
-            clay.Tube(Paints.Plain("#FFCF3A", true), 0.062, 0.012, 1, middle + gold, middle + gold + V(Math.Sin(a) * 0.15, 0, 0) + up * (Math.Cos(a) * 0.15));
+            clay.Tube(Paints.Plain(star, true), 0.062, 0.012, 1, middle + gold, middle + gold + V(Math.Sin(a) * 0.15, 0, 0) + up * (Math.Cos(a) * 0.15));
         }
         return clay.Done();
     }

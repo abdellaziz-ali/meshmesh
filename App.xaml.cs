@@ -20,7 +20,9 @@ public partial class App : Application
         // look at them: their own or the one that is named, in bright colours or in the military look),
         // --war <short|massive> (go to war at once; short:Ambush-Siege gives the two armies their plans, and
         // massive:Ambush-Siege-Left-Right-Left also who strikes first, who has more hearts and who aims better),
-        // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once)
+        // --war massive:<Airdrop|Saucer> (with that surprise between the acts),
+        // --war <Council|Training|Spying|Supplies|Oath> (one preparation for the massive war at once; Spying:Disguise, Spying:Box or
+        // Spying:Drone chooses how the spying is done)
         int i = Array.IndexOf(e.Args, "--data");
         bool custom = i >= 0 && i + 1 < e.Args.Length;
         string data = custom ? Path.GetFullPath(e.Args[i + 1]) : Store.Folder(AppContext.BaseDirectory,
@@ -38,9 +40,10 @@ public partial class App : Application
         if (play >= 0 && int.TryParse(e.Args.ElementAtOrDefault(play + 1), out int scene))
             window.Dispatcher.BeginInvoke(() => window.PlayScene(scene), System.Windows.Threading.DispatcherPriority.Background);
         int war = Array.IndexOf(e.Args, "--war");
-        if (war >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(war + 1), true, out Moment moment))
-            window.Dispatcher.BeginInvoke(() => window.Rehearse(moment), System.Windows.Threading.DispatcherPriority.Background);
-        else if (war >= 0 && e.Args.ElementAtOrDefault(war + 1) is { } order)
+        string? order = war >= 0 ? e.Args.ElementAtOrDefault(war + 1) : null;
+        if (order?.Split(':') is [var scenery, .. var how] && Enum.TryParse(scenery, true, out Moment moment))
+            window.Dispatcher.BeginInvoke(() => window.Rehearse(moment, Enum.TryParse(how.FirstOrDefault(), true, out Ruse ruse) ? ruse : null), System.Windows.Threading.DispatcherPriority.Background);
+        else if (order is not null)
             window.Dispatcher.BeginInvoke(() => window.StartWar(order), System.Windows.Threading.DispatcherPriority.Background);
         int party = Array.IndexOf(e.Args, "--party");
         if (party >= 0 && Enum.TryParse(e.Args.ElementAtOrDefault(party + 1), true, out Blast blast))

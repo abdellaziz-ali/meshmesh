@@ -317,21 +317,27 @@ public abstract partial class Act
         Exit(spot);
     }
 
-    /// <summary>A black face, two white eyes that blink, and a cough. It wears off, and leaves with the scene in any case.</summary>
+    /// <summary>Smoky patches on the face, singed hair that still smokes, and a cough. It wears off, and leaves with the scene in any case.</summary>
     protected IEnumerator Soot(Animal x, double seconds)
     {
-        // A second bang makes nobody blacker: the new soot takes the place of the old.
+        // A second bang makes nobody dirtier: the new soot takes the place of the old.
         if (sooty.Remove(x, out var old)) Exit(old);
         var mask = sooty[x] = Enter(new Stuck(x), x.X, x.Y, x.At);
-        var face = Piece(mask, Geometry.Empty, Night);
-        var smudge = Piece(mask, Geometry.Empty, "#4B4541");
-        var eyes = Many(2, i => Piece(mask, Round(1), "#FFFFFF"));
-        var pupils = Many(2, i => Piece(mask, Round(1), "#14100E"));
-        var lids = Many(2, i => Piece(mask, Geometry.Parse("M -2.2,0 C -1,1.2 1,1.2 2.2,0"), null, "#FFFFFF", 0.9));
-        var mouth = Piece(mask, Round(1), "#C4566B");
-        // The edge of the soot is ragged.
-        double[] edge = Many(22, i => i % 2 == 0 ? R(1, 1.16) : R(0.76, 0.88));
-        double cough = 0.45, blink = 0.9;
+        // Forehead, cheeks, nose and chin. Its own eyes and mouth stay free, and blink as always.
+        (double X, double Y, double Wide, double Tall)[] places = [(0.06, 1.66, 7.4, 3), (-0.36, 1.06, 4.4, 2.9), (0.36, 1.05, 4.6, 3.1), (0.03, 1.27, 1.7, 1.2), (-0.04, 0.95, 3, 1.4)];
+        var patches = places.Select(p =>
+        {
+            double[] edge = Many(18, i => i % 2 == 0 ? R(0.98, 1.24) : R(0.72, 0.9));
+            return (p.X, p.Y, Layers: new (Path Art, double Strength)[]
+            {
+                (Piece(mask, Blot(edge, 0, 0, p.Wide * 1.25, p.Tall * 1.3), "#73685E"), 0.5),
+                (Piece(mask, Blot(edge, 0, 0, p.Wide, p.Tall), "#4F4842"), 0.88),
+                (Piece(mask, Blot(edge, -p.Wide * 0.25, -p.Tall * 0.3, p.Wide * 0.42, p.Tall * 0.32), "#A39B90"), 0.75),
+            });
+        }).ToArray();
+        var hair = Piece(mask, Geometry.Parse("M -3,1 L -5,-3 L -3.4,-4 L -5.4,-7.5 M 0,1 L 0.8,-4 L -0.8,-5 L 0.6,-9 M 3,1 L 5.4,-2.6 L 4.2,-4 L 7,-6.6"), null, "#4F4842", 1.3);
+        var curls = Many(2, i => Piece(mask, Geometry.Empty, null, i == 0 ? "#B9B2A8" : "#8C857B", 1.7));
+        double top = Animal.Solid ? 1.8 : 1.68, cough = 0.45;
         for (double t = 0; t < seconds && sooty.GetValueOrDefault(x) == mask && mask.Follow(); t += dt)
         {
             if (t > cough && t < seconds - 0.9)
@@ -340,40 +346,45 @@ public abstract partial class Act
                 for (int i = 0; i < 4; i++) Dot(x.X + x.Face * 12, x.Y + x.Tall * 0.5, x.Face * R(10, 45), R(4, 26), R(4, 8), Pick("#5C5852", "#8E8980"), R(0.4, 0.8), at: x.At);
                 cough = t + R(1.3, 1.8);
             }
-            if (t > blink + 0.13) blink = t + R(0.35, 1.1);
-            bool shut = t > blink, open = cough - t > 1 && t > 0.45;
-            face.Data = Blot(edge, 0, 1.31, 0.58, 0.43);
-            smudge.Data = Blot(edge, 0.12, 1.54, 0.24, 0.07);
+            double left = Math.Min(1, (seconds - t) * 3); // it comes off at the end
+            foreach (var p in patches)
+            {
+                // Narrower where the face turns away.
+                var at = mask.OnFace(p.X, p.Y);
+                double seen = Math.Clamp((mask.OnFace(p.X + 0.1, p.Y).X - mask.OnFace(p.X - 0.1, p.Y).X) / 4.4, 0.35, 1);
+                foreach (var (art, strength) in p.Layers) (art.RenderTransform, art.Opacity) = (new MatrixTransform(seen, 0, 0, 1, at.X, at.Y), strength * left);
+            }
+            var crown = mask.OnFace(0.05, top);
+            hair.RenderTransform = new TranslateTransform(crown.X, crown.Y);
+            hair.Opacity = x.Outfit is null ? left : 0; // not through a helmet
             for (int i = 0; i < 2; i++)
             {
-                var at = mask.OnFace(i * 0.5 - 0.25, 1.35);
-                Put(eyes[i], at, 2.7, 3.4, !shut);
-                Put(pupils[i], at + new Vector(0.3, 0.3), 1.15, 1.5, !shut);
-                Put(lids[i], at, 1, 1, shut);
+                curls[i].Data = Curl(crown + new Vector(i * 11 - 6, -4), t * 5 + i * 2);
+                curls[i].Opacity = 0.8 * left;
             }
-            Put(mouth, mask.OnFace(0, 1.07), 1.7, 1.3 + Math.Sin(t * 40) * 0.5, open);
-            // It comes off at the end.
-            foreach (UIElement piece in mask.Art.Children) piece.Opacity = Math.Min(1, (seconds - t) * 3);
             yield return null;
         }
         if (sooty.GetValueOrDefault(x) == mask) sooty.Remove(x);
         Exit(mask);
 
-        static void Put(Path piece, Point at, double wide, double tall, bool seen)
-        {
-            piece.RenderTransform = new MatrixTransform(wide, 0, 0, tall, at.X, at.Y);
-            piece.Visibility = seen ? Visibility.Visible : Visibility.Hidden;
-        }
+        // Smoke that winds its way up.
+        static Geometry Curl(Point from, double turn) => Shape(false, Many(9, i => new Point(from.X + Math.Sin(i * 0.9 - turn) * i * 0.32, from.Y - i * 1.7)));
 
-        Geometry Blot(double[] edge, double x, double y, double wide, double tall)
+        static Geometry Blot(double[] edge, double x, double y, double wide, double tall) => Shape(true, edge.Select((far, i) =>
         {
-            var rim = edge.Select((far, i) => Math.SinCos(i * 2 * Math.PI / edge.Length) is var (sin, cos) ? mask.OnFace(x + cos * wide * far, y + sin * tall * far) : default).ToArray();
-            Point Between(int i) => rim[i % rim.Length] + (rim[(i + 1) % rim.Length] - rim[i % rim.Length]) / 2;
+            var (sin, cos) = Math.SinCos(i * 2 * Math.PI / edge.Length);
+            return new Point(x + cos * wide * far, y + sin * tall * far);
+        }).ToArray());
+
+        // Through the middles between the points, so there are no sharp corners.
+        static Geometry Shape(bool closed, Point[] points)
+        {
+            Point Between(int i) => points[i] + (points[(i + 1) % points.Length] - points[i]) / 2;
             var shape = new StreamGeometry();
             using (var pen = shape.Open())
             {
-                pen.BeginFigure(Between(0), true, true);
-                for (int i = 1; i <= rim.Length; i++) pen.QuadraticBezierTo(rim[i % rim.Length], Between(i), true, false);
+                pen.BeginFigure(closed ? Between(points.Length - 1) : points[0], closed, closed);
+                for (int i = 0; i < points.Length - (closed ? 0 : 1); i++) pen.QuadraticBezierTo(points[i], Between(i), true, true);
             }
             shape.Freeze();
             return shape;
@@ -389,21 +400,33 @@ public abstract partial class Act
         while (a.InAir && !a.Free) yield return null;
         if (a.Free) yield break; // its script holds it in the air
         double from = a.X, to = Math.Clamp(from + way * R(38, 52), -a.At.Reach, a.At.Reach);
+        if (a.Y < a.Floor) yield break; // a straw dummy that is not out of the ground yet, or on its way back into it
         // Head down it needs less room than standing, so it may go higher than in a jump, and its head stays out of the ground.
-        double speed = Math.Sqrt(2 * Actor.Gravity * Math.Clamp((a.At.Headroom - a.Tall - 12) / 0.55, 4, 36)), airtime = 2 * speed / Actor.Gravity;
-        a.Vy = speed;
+        double speed = Math.Sqrt(2 * Actor.Gravity * Math.Clamp((a.At.Headroom - a.Tall - 12) / 0.55, 4, Math.Max(36, a.Tall - 28))), airtime = 2 * speed / Actor.Gravity;
+        // Gravity does not move a dummy, so that is done here. In steps, because it may be sent into the ground meanwhile.
+        bool stiff = a.Floating;
+        double up = 0;
+        if (stiff) a.Airborne = true; else a.Vy = speed;
         for (double t = 0; ;)
         {
             yield return null;
             t += dt;
-            if (a.Free) yield break;
-            if (!a.InAir) break;
+            if (a.Free) { a.Angle = 0; yield break; }
             double part = Math.Min(1, t / airtime);
+            if (stiff)
+            {
+                double now = speed * airtime * part * (1 - part);
+                (a.Y, up) = (a.Y + now - up, now);
+                if (part >= 1) a.Airborne = false;
+            }
+            if (!a.InAir) break;
             a.Face = -way; // it looks at what hit it
             a.X = from + (to - from) * part;
             a.Angle = way * 360 * part;
         }
         (a.X, a.Angle) = (to, 0);
+        if (stiff && Math.Abs(a.Y - a.Floor) < 0.01) a.Y = a.Floor; // the steps do not add up to exactly nothing
+        if (a.Y < a.Floor) yield break; // it is leaving
         for (int i = 0; i < 6; i++) Dot(a.X + R(-16, 10), 2, R(-50, 50), R(4, 22), R(5, 9), Pick("#D3D1C7", "#F1EFE8"), R(0.3, 0.55), at: a.At);
         for (int i = 0; i < 3; i++) Twinkle(a);
         yield return Shake(a, 0.45, 9, 26);
@@ -414,6 +437,7 @@ public abstract partial class Act
     {
         const double wide = 68, tall = 74;
         double from = world.Row(a), high = a.Y, goal = world.Row(to, Math.Clamp(x, -to.Reach, to.Reach));
+        a.Walks++;
         double seconds = Math.Clamp(high / 62, 1, 2.3), late = R(0, 1) < 0.5 ? 0 : Math.PI;
         (a.Free, a.Floating, a.Airborne, a.Vy) = (true, true, true, 0);
         var silk = Enter(new Actor(wide, tall, 9, Canopy) { Free = true, Floating = true }, a.X, a.Y, a.At);

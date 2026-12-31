@@ -17,6 +17,10 @@ public partial class War
     /// <summary>One dud in a war is funny.</summary>
     bool dudded;
     readonly HashSet<Soldier> strolling = [];
+    /// <summary>Duds and bushes that are still there. No surprise begins before they are gone.</summary>
+    int leftovers;
+    /// <summary>A surprise is on. Until it is over nothing turns out to be a dud.</summary>
+    bool visited;
 
     /// <summary>Bullets, rockets and explosions. Otherwise food and toys.</summary>
     bool Live => kit.Finish == Finish.Army;
@@ -44,7 +48,12 @@ public partial class War
         // As in the drawings, which are held 1.25 times as big. The flat penguin stands a little further back.
         var (x, y) = from.Weapon switch { Weapon.Pistol => (59.0, 8.6), Weapon.Sniper => (79, 12), Weapon.Gun => (70, 9.6), Weapon.Bazooka => (66, 16), _ => (45, 12) };
         if (!Animal.Solid && from.Animal?.Species == Species.Penguin) x -= 7;
-        return (from.Body.X + way * (x - 20) * 1.25, from.Body.Y + (28 - y) * 1.25);
+        double ahead = way * (x - 20) * 1.25, up = (28 - y) * 1.25;
+        if (from.Body.Angle == 0) return (from.Body.X + ahead, from.Body.Y + up);
+        // It leans back to aim, and turns round its middle.
+        double half = from.Body.H / 2;
+        var (sin, cos) = Math.SinCos(from.Body.Angle * Math.PI / 180);
+        return (from.Body.X + ahead * cos + (up - half) * sin, from.Body.Y + half + (up - half) * cos - ahead * sin);
     }
 
     /// <summary>With a modern weapon: knocked over or dazed in the middle of its attack, which ends there.</summary>
@@ -55,6 +64,7 @@ public partial class War
     /// <summary>Head over heels, and back to its place.</summary>
     IEnumerator Thrown(Soldier s, double way)
     {
+        if (s.Manning) yield break;
         if (!s.Busy) Skip(s, 0.9); // it does not attack in the middle of its somersault
         yield return Tumble(s.Body, way);
         yield return Regain(s);
@@ -83,7 +93,7 @@ public partial class War
     }
 
     IEnumerable<Soldier> Near(Spot ground, double x) =>
-        Everybody.Where(s => s.Body.At == ground && !s.Away && !s.Body.Free && s.Body.Art.Opacity > 0.5 && Math.Abs(s.Body.X - x) <= Blast);
+        Everybody.Where(s => s.Body.At == ground && !s.Away && !s.Manning && !s.Body.Free && s.Body.Art.Opacity > 0.5 && Math.Abs(s.Body.X - x) <= Blast);
 
     // ---- Bullets ----
 
@@ -113,18 +123,18 @@ public partial class War
             double start = world.Row(body.At, x), ahead = way * (world.Row(at.Body) - start);
             Flash(body, x, y);
             Case(body, x - way * 32, y);
-            if (there && good && Decides(enemy, at))
+            if (there && good && Decides(enemy, at, from))
             {
                 var bullet = Launch(from, from.Arm, at);
                 Trail(bullet);
                 yield return Slowly(bullet, at, 14);
                 Exit(bullet);
-                Land(enemy, at, then: s => Thrown(s, way));
+                Land(enemy, at, from, then: s => Thrown(s, way));
             }
             else if (there && (good || back))
             {
                 yield return Tracer(body.At, x, y, start + way * Math.Max(14, ahead), at.Body.Y + 16, seconds, smoke);
-                if (good) Land(enemy, at, then: s => Thrown(s, way));
+                if (good) Land(enemy, at, from, then: s => Thrown(s, way));
                 else if (There(at)) yield return Strike();
             }
             else
@@ -146,7 +156,7 @@ public partial class War
             Also(Shake(at.Body, 0.3, 20, 30));
             Say(at.Body, "خد!", Amber);
             yield return Tracer(at.Body.At, at.Body.X - way * 24, 24, world.Row(from.Body), from.Body.Y + 16, seconds, smoke);
-            if (Chance(50)) Land(own, new Mark(from.Body, from), then: s => Thrown(s, -way)); else Say(from.Body, "يا ساتر!", Green);
+            if (Chance(50)) Land(own, new Mark(from.Body, from), at.Who, then: s => Thrown(s, -way)); else Say(from.Body, "يا ساتر!", Green);
         }
     }
 
@@ -159,6 +169,7 @@ public partial class War
         yield return Aim(from, enemy, at);
         while (from.Body.InAir && !Over) yield return null; // hit meanwhile: not in the middle of its somersault
         if (Over || Upset(from)) yield break;
+        if (at.Who is { Rides: true }) { Say(from.Body, Pick("راح فين؟", "؟"), Blue); yield break; }
         if (Live) yield return Bullets(from, own, enemy, at, 1, 0, archer: true, smoke: true);
         else yield return Shoot(from, own, enemy, at, from.Arm, Arc(from, at, 3600, 0, 0, 0.16, 0.5), archer: true, hit: s => Both(Splat(s.Body, "#E5483F"), Thrown(s, own.Way)));
     }
@@ -167,26 +178,30 @@ public partial class War
     IEnumerator Aim(Soldier from, Army enemy, Mark at)
     {
         const double leg = 0.4, rest = 0.8;
-        var others = enemy.All.Where(s => s.Body != at.Body && s.Ground == at.Body.At && !s.Away && !s.Body.Free).OrderBy(_ => Random.Shared.Next()).Take(2).Select(s => s.Body);
-        Actor[] stops = [.. others, at.Body];
+        var others = enemy.All.Where(s => s.Body != at.Body && s.Ground == at.Body.At && !s.Away && !s.Manning && !s.Body.Free).OrderBy(_ => Random.Shared.Next()).Take(2).Select(s => s.Body);
+        Actor[] stops = at.Body is Machine ? [at.Body] : [.. others, at.Body];
         bool settled = false;
+        // It climbed into a vehicle meanwhile, or the vehicle is gone.
+        bool Gone() => at.Who is { Rides: true } || at.Body is Machine && !Struck(at);
         Also(Shine());
-        while (!settled && !Over && !Upset(from)) yield return null;
+        while (!settled && !Over && !Upset(from) && !Gone()) yield return null;
 
         IEnumerator Shine()
         {
             var dot = Enter(new Actor(9, 9, 32, Draw.RedDot) { Free = true, Floating = true, Size = 1.35 }, at: at.Body.At);
             dot.Art.IsHitTestVisible = false;
-            double x = stops[0].X - Way(from.Body, at.Body) * 60, y = stops[0].Tall * 0.8;
+            double row = world.Row(stops[0]) - Way(from.Body, at.Body) * 60, y = stops[0].Y + stops[0].Tall * 0.8, was = world.Row(at.Body);
             double walk = leg * stops.Length, all = walk + rest + 0.3;
             bool seen = false;
-            for (double t = 0; t < all && !Over && !Upset(from); t += dt)
+            for (double t = 0; t < all && !Over && !Upset(from) && !Gone(); t += dt)
             {
                 var on = stops[Math.Min(stops.Length - 1, (int)(t / leg))];
                 double calm = t < walk ? 1 : 0.25, pull = Math.Min(1, dt * 11);
-                x += (on.X + Math.Sin(t * 13) * 9 * calm - x) * pull;
-                y += (on.Y + on.Tall * 0.42 + Math.Sin(t * 17) * 7 * calm - y) * pull;
-                (dot.At, dot.X, dot.Y) = (on.At, x, Math.Max(2, y));
+                if (on is Machine) row += world.Row(on) - was; // it goes along with it
+                was = world.Row(on);
+                row += (was + Math.Sin(t * 13) * 9 * calm - row) * pull;
+                y += (on.Y + on.Tall * on.Size * 0.42 + Math.Sin(t * 17) * 7 * calm - y) * pull;
+                (dot.At, dot.X, dot.Y) = (on.At, row - world.Row(on.At, 0), Math.Clamp(y, 2, on.At.Headroom - 12));
                 if (!seen && t > walk) { seen = true; Also(Panic(at)); }
                 settled = t > walk + rest;
                 yield return null;
@@ -199,7 +214,11 @@ public partial class War
     /// <summary>It has seen the light on its fur.</summary>
     IEnumerator Panic(Mark at)
     {
-        if (at.Who is not { } s) yield break;
+        if (at.Who is not { } s)
+        {
+            foreach (var army in new[] { left!, right! }) if (army.Ride is { Out: true } ride && ride.Body == at.Body) Say(ride.Crew.Body, Pick("مش أنا!", "يا ماما!"), Red);
+            yield break;
+        }
         Say(s.Body, Pick("مش أنا!", "يا ماما!", "أنا؟!"), Red);
         if (s.Busy || s.Body.Free) yield break;
         if (s.Animal is not null && !s.Body.InAir) s.Body.Vy = Spring(s.Body, 70);
@@ -225,7 +244,7 @@ public partial class War
         Also(Recoil(from, own, lean: 62));
         var miss = new Miss();
         if (!good && !back) Also(Dodge(at, shot, miss));
-        if (good && !dud && Decides(enemy, at, 2)) yield return Slowly(shot, at, 12);
+        if (good && !dud && Decides(enemy, at, from, 2)) yield return Slowly(shot, at, 12);
         else if (Live)
         {
             shot.Angle = -way * 12;
@@ -240,15 +259,15 @@ public partial class War
             Also(Shake(at.Body, 0.3, 20, 30));
             Say(at.Body, "خد!", Amber);
             yield return Fly(shot, world.Row(from.Body), 12, Time(at.Body, from.Body, 1700, 0.45, 1), 40, -way * 720);
-            GoOff(shot, own, new Mark(from.Body, from), Chance(50), -way);
+            GoOff(shot, own, new Mark(from.Body, from), at.Who, Chance(50), -way);
             yield break;
         }
-        GoOff(shot, enemy, at, good, way);
+        GoOff(shot, enemy, at, from, good, way);
         if (!good) yield return Laugh(at);
     }
 
     /// <summary>A rocket or a melon has arrived. Two hearts for the one it was meant for, and everybody near it is thrown over.</summary>
-    void GoOff(Actor shot, Army army, Mark at, bool good, double way)
+    void GoOff(Actor shot, Army army, Mark at, Soldier? by, bool good, double way)
     {
         const string juice = "#F0506A";
         var (ground, x, over) = (shot.At, shot.X, Over);
@@ -256,18 +275,18 @@ public partial class War
         if (Live) Also(Explode(ground, x, 12, 84)); else Slices(ground, x);
         // Before the hit is counted: whoever stands near falls over with it.
         var near = Near(ground, x).Where(s => s != at.Who).ToList();
-        if (good) Land(army, at, hearts: 2, then: s => Blown(s, way, Live ? null : juice));
+        if (good) Land(army, at, by, hearts: 2, then: s => Blown(s, way, Live ? null : juice));
         if (!over) foreach (var s in near) Also(Blown(s, s.Body.X == x ? way : Math.Sign(s.Body.X - x), Live ? null : juice));
     }
 
     /// <summary>A melon bursts: slices all over the place.</summary>
-    void Slices(Spot ground, double x)
+    void Slices(Spot ground, double x, double y = 12)
     {
         for (int i = 0; i < 5; i++) Also(Slice((i - 2) * R(26, 44) + R(-8, 8), R(110, 190)));
 
         IEnumerator Slice(double vx, double vy)
         {
-            var slice = Enter(new Actor(15, 10, 17, Draw.MelonSlice) { Free = true, Floating = true }, x, 12, ground);
+            var slice = Enter(new Actor(15, 10, 17, Draw.MelonSlice) { Free = true, Floating = true }, x, y, ground);
             slice.Art.IsHitTestVisible = false;
             double spin = Math.Sign(vx) * R(300, 700);
             for (double t = 0; t < 1.2; t += dt)
@@ -323,7 +342,7 @@ public partial class War
         Exit(shell);
         if (Over) { Poof(shell); yield break; }
         Also(Live ? Explode(ground, goal, 12, 84) : FeatherBurst(ground, goal, 12));
-        if (at.Who is null && good) Land(enemy, at);
+        if (at.Who is null && good) Land(enemy, at, null);
         foreach (var s in Near(ground, goal).ToList())
         {
             Skip(s, 2.5);
@@ -337,18 +356,187 @@ public partial class War
     void Stare(Actor it, Spot? ground = null)
     {
         foreach (var s in Everybody)
-            if (!s.Body.Free && !s.Away && (ground is null || s.Ground == ground && !s.Busy) && Way(s.Body, it) is not 0 and var way) s.Body.Face = way;
+            if (!s.Body.Free && !s.Away && !s.Manning && (ground is null || s.Ground == ground && !s.Busy) && Way(s.Body, it) is not 0 and var way) s.Body.Face = way;
     }
 
     void FaceFront(Spot ground)
     {
-        foreach (var s in Everybody) if (s.Ground == ground && !s.Busy && !s.Away) s.Body.Face = ArmyOf(s).Way;
+        foreach (var s in Everybody) if (s.Ground == ground && !s.Busy && !s.Away && !s.Manning) s.Body.Face = ArmyOf(s).Way;
+    }
+
+    // ---- At something in the sky ----
+
+    /// <summary>It leans back until its weapon points there.</summary>
+    IEnumerator LeanTo(Actor body, Actor target)
+    {
+        double up = target.Y + target.H * target.Size * 0.4 - body.Y - 16, far = Math.Abs(world.Row(target) - world.Row(body));
+        double angle = -body.Face * Math.Clamp(Math.Atan2(up, far) * 180 / Math.PI * 0.9, 0, 55);
+        for (double t = 0; t < 0.15 && !body.Free; t += dt) { body.Angle = angle * Math.Min(1, t / 0.15); yield return null; }
+        if (!body.Free) body.Angle = angle;
+    }
+
+    /// <summary>One modern shot at the saucer. It counts as one in the air, whatever the weapon.</summary>
+    IEnumerator Salute(Soldier from, Actor saucer)
+    {
+        var body = from.Body;
+        yield return LeanTo(body, saucer);
+        double way = body.Face, high = saucer.H * saucer.Size * 0.4;
+        bool rocket = from.Weapon == Weapon.Bazooka, bang = rocket || from.Weapon == Weapon.Grenade;
+        if (Live && !bang)
+        {
+            var (x, y) = Muzzle(from, way);
+            Flash(body, x, y);
+            Case(body, x - way * 32, y);
+            Also(Down());
+            yield return Tracer(body.At, x, y, world.Row(saucer) + R(-22, 22), saucer.Y + high, Time(body, saucer, 4200, 0.12, 0.4), from.Weapon == Weapon.Sniper);
+            yield break;
+        }
+        var shot = Launch(from, from.Arm, new Mark(saucer, null));
+        shot.Face = way;
+        Actor? smoke = null;
+        if (rocket && Live) { Flash(body, shot.X, shot.Y); smoke = Trail(shot); }
+        if (from.Weapon == Weapon.Grenade) from.Animal?.Hold(null);
+        Also(Down());
+        yield return Seek(shot, new Mark(saucer, null), R(-22, 22), 0, Time(body, saucer, 1500, 0.5, 1.2), 24, rocket && Live ? 0 : 360);
+        if (smoke is not null) Exit(smoke);
+        if (bang) Pop(shot, from.Weapon); else Splash(shot, from.Arm);
+
+        IEnumerator Down()
+        {
+            yield return Wait(0.25);
+            if (!body.Free) body.Angle = 0;
+            yield return Wait(0.8);
+            Rearm(from);
+        }
+    }
+
+    /// <summary>A rocket, a melon or a grenade goes off in the air.</summary>
+    void Pop(Actor shot, Weapon weapon)
+    {
+        var (ground, x, y) = (shot.At, shot.X, shot.Y);
+        Exit(shot);
+        if (Live) Also(Explode(ground, x, Math.Max(12, y), 84));
+        else if (weapon == Weapon.Bazooka) Slices(ground, x, y);
+        else Also(FeatherBurst(ground, x, Math.Max(12, y)));
+    }
+
+
+    /// <summary>Each modern weapon at a helicopter, wherever it flies meanwhile, or at a tank. However many arrive, they are one hit.</summary>
+    IEnumerator Hunt(Soldier from, Army own, Army enemy, Ride ride)
+    {
+        var (body, target) = (from.Body, ride.Body);
+        double Side() => Way(body, target) is not 0 and var way ? way : own.Way;
+        body.Face = Side();
+        if (from.Weapon == Weapon.Sniper)
+        {
+            Rearm(from);
+            enemy.ShotAt = true;
+            yield return Aim(from, enemy, new Mark(target, null));
+            while (body.InAir && !Over) yield return null;
+        }
+        else
+            // Straight above it is out of reach: a moment later it is somewhere else.
+            for (double t = 0; t < 1 && ride.Out && ride.Flies && !Over && Math.Abs(world.Row(target) - world.Row(body)) < 90; t += dt) yield return null;
+        body.Face = Side();
+        if (!Over && !Upset(from) && ride.Out) yield return Volley(from, own, enemy, ride);
+        if (!body.Free) body.Face = own.Way;
+    }
+
+    /// <summary>All the shots of one attack at a vehicle.</summary>
+    IEnumerator Volley(Soldier from, Army own, Army enemy, Ride ride)
+    {
+        yield return Raise(from, enemy);
+        if (Upset(from) || !ride.Out) yield break;
+        var (body, target, at) = (from.Body, ride.Body, new Mark(ride.Body, null));
+        bool sniper = from.Weapon == Weapon.Sniper;
+        double Side() => Way(body, target) is not 0 and var way ? way : own.Way;
+        if (ride.Flies) yield return LeanTo(body, target);
+        bool good = Reached(enemy, ride, sniper ? 80 : 62);
+        int count = from.Weapon switch { Weapon.Pistol => Pair, Weapon.Gun => Salvo, _ => 1 }, lucky = Random.Shared.Next(count), busy = count;
+        for (int i = 0; i < count; i++)
+        {
+            if (Upset(from)) { busy -= count - i; break; }
+            Also(from.Weapon is Weapon.Bazooka or Weapon.Grenade ? Big(good) : Live ? Line(good && i == lucky) : Piece(good && i == lucky));
+            yield return Wait(Live ? 0.09 : 0.12);
+        }
+        if (from.Weapon != Weapon.Bazooka && !body.Free) body.Angle = 0; // a bazooka falls back by itself
+        while (busy > 0) yield return null;
+        if (!good && ride.Out) Say(ride.Crew.Body, Pick("هاها", "ولا الهوا"), Green);
+
+        IEnumerator Line(bool hit)
+        {
+            // Light is so quick that it only has to know where the vehicle will be.
+            double row = world.Row(target), y = target.Y;
+            yield return null;
+            double seconds = Time(body, target, sniper ? 6000 : 4200, 0.1, 0.4), ahead = seconds / Math.Max(dt, 0.001);
+            (row, y) = (world.Row(target) + (world.Row(target) - row) * ahead, target.Y + (target.Y - y) * ahead);
+            var (x0, y0) = Muzzle(from, Side());
+            Flash(body, x0, y0);
+            Case(body, x0 - Side() * 32, y0);
+            double high = target.H * target.Size;
+            // Those that miss a helicopter pass under it.
+            if (hit || !ride.Flies) y += high * R(0.35, 0.5); else (row, y) = (row + Side() * R(80, 120), Math.Max(8, y - R(6, 20)));
+            yield return Tracer(body.At, x0, y0, row, y, seconds, sniper);
+            if (hit && ride.Out)
+            {
+                for (int i = 0; i < 5; i++) Dot(target.X, target.Y + high * 0.4, R(-80, 80), R(-20, 80), R(2.5, 4.5), Pick("#FFD23F", "#FFFBE6", "#F47B20"), R(0.3, 0.5), 220, at: target.At);
+                Land(enemy, at, from);
+            }
+            busy--;
+        }
+
+        IEnumerator Piece(bool hit)
+        {
+            var shot = Launch(from, from.Arm, at);
+            shot.Face = Side();
+            double seconds = sniper ? Time(body, target, 3600, 0.16, 0.5) : Time(body, target, 1500, 0.5, 1.1);
+            yield return Seek(shot, at, hit ? 0 : shot.Face * R(60, 90), hit ? 0 : 34, seconds, sniper ? 0 : 24, 480);
+            if (hit && ride.Out) { Splash(shot, from.Arm); Land(enemy, at, from); } else yield return Past(shot);
+            busy--;
+        }
+
+        // A grenade cannot roll up there: it goes off where it arrives.
+        IEnumerator Big(bool hit)
+        {
+            bool rocket = from.Weapon == Weapon.Bazooka;
+            var shot = Launch(from, from.Arm, at);
+            shot.Face = Side();
+            Actor? smoke = null;
+            if (rocket)
+            {
+                if (Live) { Flash(body, shot.X, shot.Y); smoke = Trail(shot); }
+                Also(Recoil(from, own, lean: 62));
+            }
+            else from.Animal?.Hold(null);
+            yield return Seek(shot, at, hit ? 0 : shot.Face * R(80, 110), hit ? 0 : 34, Time(body, target, 1200, 0.7, 1.4), 24, rocket && Live ? 0 : 480);
+            if (smoke is not null) Exit(smoke);
+            if (hit && ride.Out)
+            {
+                var (ground, x) = (shot.At, shot.X);
+                Pop(shot, from.Weapon);
+                Land(enemy, at, from);
+                // Beside a tank somebody may stand.
+                if (!ride.Flies && !Over)
+                    foreach (var s in Near(ground, x).ToList())
+                    {
+                        if (!rocket) Skip(s, 2.5);
+                        Also(Blown(s, s.Body.X == x ? own.Way : Math.Sign(s.Body.X - x), Live || !rocket ? null : "#F0506A"));
+                    }
+            }
+            else yield return Past(shot);
+            busy--;
+        }
     }
 
     // ---- The dud ----
 
     /// <summary>One rocket or grenade in ten, once in a war, and never when the next hit decides.</summary>
-    bool Fizzles() => !dudded && !sudden && !last && !Over && Chance(10) && (dudded = true);
+    bool Fizzles()
+    {
+        if (dudded || visited || sudden || last || Over || !Chance(10)) return false;
+        leftovers++;
+        return dudded = true;
+    }
 
     /// <summary>It lies there. Everybody creeps closer. Then it opens, and a small flag comes out.</summary>
     IEnumerator Lie(Actor shell)
@@ -395,6 +583,7 @@ public partial class War
         }
         Poof(shell);
         Exit(shell);
+        leftovers--;
         foreach (var s in crowd)
         {
             s.Busy = false;
@@ -408,8 +597,8 @@ public partial class War
     // ---- The last shot ----
 
     /// <summary>This hit is the end of a massive war, and nothing can come between.</summary>
-    bool Decides(Army enemy, Mark at, int hearts = 1) =>
-        massive && kit.Modern && finale && !Over && !last && !(straw && enemy == left) && (sudden || enemy.Hearts <= hearts)
+    bool Decides(Army enemy, Mark at, Soldier by, int hearts = 1) =>
+        massive && kit.Modern && finale && !Over && !last && !(straw && enemy == left) && (sudden || enemy.Hearts <= (by.Golden ? 2 * hearts : hearts))
         // A lion that raises its sword may be gone when the shot arrives.
         && There(at) && at.Who is { } who && who is not { Busy: true, Weapon: Weapon.Own, Animal.Species: Species.Lion };
 
@@ -440,6 +629,7 @@ public partial class War
         var body = s.Body;
         body.Walks++;
         while (body.InAir) yield return null;
+        leftovers++;
         var bush = Enter(new Bush { Floating = true, Face = own.Way }, body.X, 0, body.At);
         for (double t = 0; t < 0.3 && own.Hidden; t += dt)
         {
@@ -464,6 +654,7 @@ public partial class War
         body.Art.Opacity = 1;
         for (int i = 0; i < 9; i++) Dot(bush.X + R(-22, 22), R(8, 40), R(-70, 70), R(20, 90), R(4, 7), Pick("#5FA035", "#74B843", "#4E8C2C"), R(0.5, 0.9), 200, at: bush.At);
         Exit(bush);
+        leftovers--;
         Also(Regain(s)); // when it has shot
     }
 

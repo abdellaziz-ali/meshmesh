@@ -26,7 +26,7 @@ public partial class War
     bool Weak => Math.Min(left!.Hearts, right!.Hearts) <= Few;
 
     /// <summary>The sky is full: this attack has to wait.</summary>
-    bool Crowded(Soldier from) => massive && flying + Load(from) > Crowd;
+    bool Crowded(Soldier from) => massive && flying + waiting + Load(from) > Crowd;
 
     static int Load(Soldier from) => from.Animal?.Species switch
     {
@@ -174,8 +174,14 @@ public partial class War
         plotting = 2;
         yield return Both(Shout(one, "الخطة: " + PlanNames[one.Tactic]), Shout(two, "الخطة: " + PlanNames[two.Tactic]));
         yield return Both(Follow(one, two), Follow(two, one));
+        // The surprise is over, and everything of it has left the sky, before the vehicles are ordered.
+        double paused = clock;
+        yield return Interlude(one, two);
+        start += clock - paused;
+        Reinforce(one, two);
         foreach (var army in new[] { one, two }) Also(Wave(army));
         yield return Both(Both(Rest(one, two), Rest(one, two)), Both(Rest(two, one), Rest(two, one)));
+        while (calling > 0) yield return null; // both generals speak in the last act
 
         IEnumerator Follow(Army own, Army enemy)
         {
@@ -228,6 +234,7 @@ public partial class War
         foreach (var (own, enemy) in new[] { (one, two), (two, one) })
             for (int i = 0; i < 2; i++) Also(Barrage(own, enemy));
         yield return Judge(one, two, 28);
+        while (riding > 0) yield return null; // everybody is home for the end
     }
 
     /// <summary>Whoever does not shoot jumps, one after the other, from the last island to the front.</summary>
@@ -252,9 +259,11 @@ public partial class War
     IEnumerator Triumph(Army winners, Army losers)
     {
         var hero = winners.General.Animal!;
+        foreach (var s in winners.All.Concat(losers.All)) Ungild(s);
         foreach (var flag in banners[losers]) flag.White = true;
         yield return Surrender(winners, losers);
         Announce("كسب جيش " + hero.Name + "!");
+        if (Flown(winners)) Also(FlyPast(winners));
         yield return Parade(winners, losers);
 
         foreach (var flag in banners[losers]) flag.White = false;

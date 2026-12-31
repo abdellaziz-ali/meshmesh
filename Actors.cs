@@ -457,7 +457,7 @@ public class Animal : Actor
         if (draw == Draw.SpiderSuit) Draw.SpiderMask(wornHead);
     }
 
-    static readonly Action<Canvas>[] ForHead = [Draw.ShowerCap, Draw.TopHat, Draw.Crown, Draw.Shades, Draw.Glasses, Draw.NightCap, Draw.WoolHat, Draw.PeelHat, Draw.Helmet, Draw.Disguise];
+    static readonly Action<Canvas>[] ForHead = [Draw.ShowerCap, Draw.TopHat, Draw.Crown, Draw.Shades, Draw.Glasses, Draw.NightCap, Draw.WoolHat, Draw.PeelHat, Draw.Helmet, Draw.GoldHelmet, Draw.Disguise];
 
     static void Put(Action<Canvas>? draw, Canvas onBody, Canvas onHead)
     {
