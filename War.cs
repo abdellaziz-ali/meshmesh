@@ -21,6 +21,8 @@ class Soldier(Actor body, Animal? animal, Weapon weapon, Arm arm)
     public bool Busy;
     /// <summary>On enemy ground, or on the way.</summary>
     public bool Away;
+    /// <summary>It wears the golden helmet: its next hit counts double.</summary>
+    public bool Golden;
     /// <summary>In a vehicle, or on the way to it.</summary>
     public bool Rides;
 }
@@ -61,7 +63,7 @@ class Army(Side side, List<Soldier> all, int full)
 /// Two armies plan a battle, fight it and make up. The cast lives on one island, which is split in two camps, or on several,
 /// which are cut into a left and a right army. A lone animal fights dummies of hay.
 /// </summary>
-public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit kit) : Act(world, cast)
+public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit kit, Surprise? wish = null) : Act(world, cast)
 {
     const double Longest = 40, Decider = 5;
 

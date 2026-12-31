@@ -296,7 +296,7 @@ public partial class War
         flying--;
         Exit(load);
         Impact(load.At, load.X, y, "#5AB4F0", "#1F5E98");
-        if (good) Land(enemy, at, then: Dirty); else yield return Laugh(at);
+        if (good) Land(enemy, at, ride.Crew, then: Dirty); else yield return Laugh(at);
     }
 
     /// <summary>Two hits were enough: the pilot goes home under a parachute, and the helicopter spins down behind the next island.</summary>
@@ -491,7 +491,7 @@ public partial class War
         flying--;
         Exit(shot);
         Impact(shot.At, shot.X, shot.Y, "#FFFFFF", "#85B7EB");
-        if (good && Struck(at)) Land(enemy, at, then: Dirty); else yield return Laugh(at);
+        if (good && Struck(at)) Land(enemy, at, ride.Crew, then: Dirty); else yield return Laugh(at);
     }
 
     // ---- Shots at a vehicle ----
@@ -531,7 +531,7 @@ public partial class War
         if (from is { Weapon: Weapon.Own, Animal.Species: Species.Dog or Species.Panda }) from.Animal.Hold(null); // it threw what it had
         double way = shot.Face;
         yield return Seek(shot, at, good ? 0 : way * R(60, 90), good ? 0 : 34, Time(from.Body, ride.Body, 1500, 0.5, 1.1), 24, 480);
-        if (good && ride.Out) { Splash(shot, from.Arm); Land(enemy, at); yield break; }
+        if (good && ride.Out) { Splash(shot, from.Arm); Land(enemy, at, from); yield break; }
         // Past it, and gone.
         for (double t = 0; t < 0.4; t += dt)
         {

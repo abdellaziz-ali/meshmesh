@@ -26,15 +26,16 @@ public partial class World
     }
 
     /// <summary>Everybody prepares for the massive war. Null when nobody lives here.</summary>
-    Plan? Practice(Moment moment, Edge edge)
+    Plan? Practice(Moment moment, Edge edge, Ruse? ruse = null)
     {
         var (left, right) = Armies();
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        return cast.Length == 0 ? null : new Plan(Alarmed, cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge, Kit));
+        return cast.Length == 0 ? null : new Plan(Alarmed, cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge, Kit, ruse));
     }
 
     /// <summary>Show a preparation at once.</summary>
-    public void Rehearse(Moment moment, Edge edge) { if (Practice(moment, edge) is { } plan) Begin(plan); }
+    /// <param name="ruse">How the spying is done. By lot when it is left out.</param>
+    public void Rehearse(Moment moment, Edge edge, Ruse? ruse = null) { if (Practice(moment, edge, ruse) is { } plan) Begin(plan); }
 
     readonly List<Actor> heaps = [];
 

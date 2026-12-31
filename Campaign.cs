@@ -60,8 +60,8 @@ public class WarDay
     public Edge Edge { get; set => field = value ?? new(); } = new();
 }
 
-/// <summary>What should happen now. The moment is for a preparation.</summary>
-public record Call(Alarm Kind, Moment? Moment = null);
+/// <summary>What should happen now. The moment is for a preparation. The surprise is for a massive war that is only looked at; otherwise it is drawn by lot.</summary>
+public record Call(Alarm Kind, Moment? Moment = null, Surprise? Surprise = null);
 
 /// <summary>When the animals go to war or prepare for one, and what is remembered of it.</summary>
 public class Campaign(State state, Func<WarChoices> choices, Func<double> hours)

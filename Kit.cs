@@ -9,6 +9,12 @@ public enum Finish { Toy, Army }
 /// <summary>What a soldier fights with. Own: that of its kind.</summary>
 public enum Weapon { Own, Pistol, Sniper, Gun, Bazooka, Grenade }
 
+/// <summary>What may happen between the acts of a massive war.</summary>
+public enum Surprise { Airdrop, Saucer }
+
+/// <summary>How a spy gets to the enemy.</summary>
+public enum Ruse { Disguise, Box, Drone }
+
 /// <summary>What the user chose about the weapons. A war keeps the kit it began with.</summary>
 public readonly record struct Kit(Arsenal Arsenal, Finish Finish)
 {
@@ -38,6 +44,17 @@ public readonly record struct Kit(Arsenal Arsenal, Finish Finish)
         for (int i = 0; i < who.Length; i++) dealt[who[i]] = i < rack.Length ? rack[i] : more[dice.Next(more.Length)];
         return dealt;
     }
+
+    /// <summary>The surprise of a massive war: an airdrop in one of three, a saucer in one of eight. Never with funny weapons only.</summary>
+    public static Surprise? Between(Kit kit, Random dice) => !kit.Modern ? null : dice.Next(24) switch
+    {
+        < 8 => Surprise.Airdrop,
+        < 11 => Surprise.Saucer,
+        _ => null,
+    };
+
+    /// <summary>The three ways to spy are as likely. With funny weapons only it is always the disguise.</summary>
+    public Ruse Spy(Random dice) => Modern ? (Ruse)dice.Next(3) : Ruse.Disguise;
 
     /// <summary>The army that gets the helicopter in a massive war: the one that won the supplies, or either. A lone animal always flies. The other army gets the tank.</summary>
     public static Side? Flyer(Edge edge, bool lone, Random dice) => lone ? Side.Left : edge.Stock ?? (Side)dice.Next(2);

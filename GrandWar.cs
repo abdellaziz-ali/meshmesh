@@ -172,6 +172,10 @@ public partial class War
         plotting = 2;
         yield return Both(Shout(one, "الخطة: " + PlanNames[one.Tactic]), Shout(two, "الخطة: " + PlanNames[two.Tactic]));
         yield return Both(Follow(one, two), Follow(two, one));
+        // The surprise is over, and everything of it has left the sky, before the vehicles are ordered.
+        double paused = clock;
+        yield return Interlude(one, two);
+        start += clock - paused;
         Reinforce(one, two);
         foreach (var army in new[] { one, two }) Also(Wave(army));
         yield return Both(Both(Rest(one, two), Rest(one, two)), Both(Rest(two, one), Rest(two, one)));
@@ -253,6 +257,7 @@ public partial class War
     IEnumerator Triumph(Army winners, Army losers)
     {
         var hero = winners.General.Animal!;
+        foreach (var s in winners.All.Concat(losers.All)) Ungild(s);
         foreach (var flag in banners[losers]) flag.White = true;
         yield return Surrender(winners, losers);
         Announce("كسب جيش " + hero.Name + "!");

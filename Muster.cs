@@ -7,8 +7,8 @@ public partial class World
 {
     const string Alarmed = "الحرب";
 
-    /// <summary>The weapons of the next war or preparation. One that has begun keeps its own.</summary>
-    public Kit Kit { get; set; }
+    /// <summary>The weapons that are chosen now. A war or a preparation takes them when it begins, and keeps them.</summary>
+    public Kit Kit => config.War.Kit;
 
     /// <summary>The two islands of the last short war.</summary>
     (Spot, Spot)? lastFront;
@@ -46,7 +46,7 @@ public partial class World
         Pet[] cast = [.. left.Pets, .. right.Pets];
         Send(new Plan(Alarmed, cast, row.Count > 1, () =>
         {
-            var war = new War(this, cast, massive, edge, Kit);
+            var war = new War(this, cast, massive, edge, Kit, call.Surprise);
             war.BattleBegan += () => BattleBegan?.Invoke(war);
             return war;
         }));

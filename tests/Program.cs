@@ -455,6 +455,19 @@ Check("every modern weapon is used", 5, Dealt(Arsenal.Modern, 3).SelectMany(w =>
 Check("who won the training has the sniper", true, new[] { Arsenal.Both, Arsenal.Modern }.All(k => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) == 1, sniper: true)));
 Check("nobody to arm", 0, new Kit(Arsenal.Modern, Finish.Army).Deal(0, true, new Random(1)).Length);
 
+// What comes between the acts, and how the spying is done.
+Surprise?[] Drawn(Arsenal arsenal) => [.. Enumerable.Range(0, 10_000).Select(seed => Kit.Between(new Kit(arsenal, Finish.Toy), new Random(seed)))];
+Check("no surprises with funny weapons only", true, Drawn(Arsenal.Own).All(s => s is null));
+foreach (var arsenal in new[] { Arsenal.Both, Arsenal.Modern })
+{
+    var drawn = Drawn(arsenal);
+    double Share(Surprise? kind) => drawn.Count(s => s == kind) / (double)drawn.Length;
+    Check($"{arsenal}: an airdrop in a third of the wars", true, Share(Surprise.Airdrop) is > 0.31 and < 0.36);
+    Check($"{arsenal}: a saucer in an eighth of the wars", true, Share(Surprise.Saucer) is > 0.11 and < 0.14);
+    Check($"{arsenal}: the three ways to spy are as likely", true, Enumerable.Range(0, 9000).Select(seed => new Kit(arsenal, Finish.Army).Spy(new Random(seed))).GroupBy(r => r).Select(g => g.Count()).ToArray() is { Length: 3 } ways && ways.All(n => n is > 2800 and < 3200));
+}
+Check("funny weapons only: a spy in disguise", true, Enumerable.Range(0, 500).All(seed => new Kit(Arsenal.Own, Finish.Toy).Spy(new Random(seed)) == Ruse.Disguise));
+
 // Who gets the helicopter in a massive war.
 Side?[] Flyers(Side? stock, bool lone = false) => [.. Enumerable.Range(0, 500).Select(seed => Kit.Flyer(new Edge { Stock = stock }, lone, new Random(seed))).Distinct().Order()];
 Check("who won the supplies flies", (true, true), (Flyers(Side.Left).SequenceEqual([Side.Left]), Flyers(Side.Right).SequenceEqual([Side.Right])));
