@@ -38,4 +38,7 @@ public readonly record struct Kit(Arsenal Arsenal, Finish Finish)
         for (int i = 0; i < who.Length; i++) dealt[who[i]] = i < rack.Length ? rack[i] : more[dice.Next(more.Length)];
         return dealt;
     }
+
+    /// <summary>The army that gets the helicopter in a massive war: the one that won the supplies, or either. A lone animal always flies. The other army gets the tank.</summary>
+    public static Side? Flyer(Edge edge, bool lone, Random dice) => lone ? Side.Left : edge.Stock ?? (Side)dice.Next(2);
 }
