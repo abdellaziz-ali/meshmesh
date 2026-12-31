@@ -658,23 +658,23 @@ public partial class World
         var size = words.DesiredSize;
         y = Math.Min(y, at.Headroom);
         Rect[] taken = [.. particles.Where(p => p.At == at && p.Said).Select(p => new Rect(p.X, Math.Min(p.Y, at.Headroom) - p.Art.DesiredSize.Height, p.Art.DesiredSize.Width, p.Art.DesiredSize.Height)),
-            .. Signs(at, null), .. actors.OfType<Copter>().Where(c => c.At == at).Select(c => new Rect(c.X - c.W / 2 * c.Size, c.Y, c.W * c.Size, c.H * c.Size))];
+            .. Signs(at).Select(s => s.Place), .. actors.OfType<Copter>().Where(c => c.At == at).Select(c => new Rect(c.X - c.W / 2 * c.Size, c.Y, c.W * c.Size, c.H * c.Size))];
+        // The free place that is nearest to the head.
+        double nearest = double.PositiveInfinity, x0 = x, y0 = y;
         foreach (double aside in (double[])[0, 30, -30, 60, -60, 90, -90])
         {
-            var place = new Rect(x + aside, y - size.Height, size.Width, size.Height);
+            var place = new Rect(x0 + aside, y0 - size.Height, size.Width, size.Height);
             if (place.Left < -at.Middle || place.Right > at.Area.Width - at.Middle || Above(place, taken, at.Headroom, vy * life) is not { } free) continue;
-            (x, y) = (place.X, free + size.Height);
-            break;
+            double far = Math.Abs(aside) + free - place.Y;
+            if (far < nearest) (nearest, x, y) = (far, place.X, free + size.Height);
         }
         int before = particles.Count;
         Emit(at, words, x, y, vx, vy, life, 0);
         if (particles.Count > before) particles[^1].Said = true;
     }
 
-    /// <summary>The signs on a platform that can be seen now and keep their place.</summary>
-    /// <param name="but">Leave this one out.</param>
-    public IEnumerable<Rect> Signs(Spot at, Sign? but, bool all = true) =>
-        actors.OfType<Sign>().Where(s => s != but && s.At == at && (all || s.Fixed) && s.Art.Opacity > 0).Select(s => s.Place);
+    /// <summary>The signs on a platform that can be seen now.</summary>
+    public IEnumerable<Sign> Signs(Spot at) => actors.OfType<Sign>().Where(s => s.At == at && s.Art.Opacity > 0);
 
     /// <summary>The lowest free height from here up, for something that may rise a little more. Null when the screen ends before.</summary>
     public static double? Above(Rect place, IReadOnlyCollection<Rect> taken, double top, double rise = 0)

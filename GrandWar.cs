@@ -114,23 +114,17 @@ public partial class War
 
         IEnumerator Title(Spot at)
         {
-            double most = at.Headroom < 160 ? 1.3 : 1.7, side = 0;
+            double most = at.Headroom < 160 ? 1.3 : 1.7;
             var sign = Enter(new Sign(words, 260) { Fixed = true }, at: at);
             for (double t = 0; t < 2.4; t += dt)
             {
                 sign.Size = most * Math.Min(1, 0.3 + t * 3);
                 sign.Y = Math.Min(130, at.Headroom - sign.H * most - 1);
                 // A helicopter pushes it aside, also one that is still on the ground.
-                double goal = 0;
-                foreach (var m in new[] { left, right }.Select(a => a?.Ride?.Body).OfType<Copter>().Where(m => m.At == at))
-                {
-                    double apart = (m.W * m.Size + sign.Place.Width) / 2 + 6;
-                    if (Math.Abs(m.X) >= apart) continue;
-                    if (side == 0) side = m.X > 0 ? -1 : 1;
-                    goal = m.X + side * apart;
-                }
-                double half = sign.Place.Width / 2;
-                goal = Math.Clamp(goal, half - at.Middle, Math.Max(half - at.Middle, at.Area.Width - at.Middle - half));
+                double half = sign.Place.Width / 2, least = half - at.Middle, last = Math.Max(least, at.Area.Width - at.Middle - half);
+                var copters = new[] { left, right }.Select(a => a?.Ride?.Body).OfType<Copter>().Where(m => m.At == at && m.Art.Parent is not null).Select(m => (m.X, Apart: m.W * m.Size / 2 + half + 6)).ToArray();
+                bool Free(double x) => copters.All(m => Math.Abs(x - m.X) >= m.Apart - 0.1);
+                double goal = Free(0) ? 0 : copters.SelectMany(m => new[] { m.X - m.Apart, m.X + m.Apart }).Where(x => x >= least && x <= last && Free(x)).OrderBy(x => Math.Abs(x - sign.X)).FirstOrDefault();
                 sign.X = t == 0 ? goal : sign.X + Math.Clamp(goal - sign.X, -1400 * dt, 1400 * dt);
                 yield return null;
             }

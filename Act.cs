@@ -44,7 +44,7 @@ public abstract partial class Act(World world, Pet[] cast) : Director(world)
             double top = who.At.Headroom - 1, y = Math.Min(who.Y + who.Tall + 10, top - sign.H);
             sign.Y = Math.Min(y + lift, top - sign.H);
             // Over the score, and it stays up there. Without room for both the score goes away.
-            if (World.Above(sign.Place, [.. world.Signs(who.At, sign, all: false)], top) is { } free && free > sign.Y) (sign.Y, lift) = (free, free - y);
+            if (World.Above(sign.Place, [.. world.Signs(who.At).Where(s => s != sign && s.Fixed).Select(s => s.Place)], top) is { } free && free > sign.Y) (sign.Y, lift) = (free, free - y);
             yield return null;
         }
         Exit(sign);
