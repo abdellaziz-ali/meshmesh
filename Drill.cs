@@ -556,13 +556,13 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit, R
         IEnumerator ByDrone()
         {
             foreach (var x in goal.All.OfType<Animal>()) x.Dress(Draw.Helmet);
-            // A dummy has a bucket for a helmet, and today one more on top.
+            // A dummy has a bucket for a helmet, and today one more on top. If it keeps it, they sink together.
             var cap = guard is Animal ? null : Enter(new Actor(34, 17, 10, Draw.LooseHelmet) { Floating = true, Size = 0.9 }, guard.X, 0, goal.Spot);
             var drone = Enter(new Drone(kit.Finish), spy.X + way * 40, 0, home.Spot);
             double high = 0, row = world.Row(drone), lean = 0;
             bool flying = true;
             Also(Hum());
-            if (cap is not null) Also(Sit());
+            if (cap is not null) { cap.Art.IsHitTestVisible = false; Also(Sit()); }
             spy.Face = way;
             spy.Hold(Draw.Remote);
             Poof(drone);
@@ -631,7 +631,6 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit, R
             if (!caught) yield return To(row, 0, 0.4);
             drone.Free = false; // so it sinks behind the island
             Also(Sink(drone));
-            if (cap is not null) Also(Sink(cap));
 
             // So long that it can be followed with the eyes, however far it is.
             double Trip(double least) => Math.Clamp(Math.Abs(home.Spot.Offset + home.Spot.Middle - goal.Spot.Offset - goal.Spot.Middle) / 800, least, 3.2);

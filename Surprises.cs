@@ -14,7 +14,7 @@ public partial class War
         if ((wish ?? Kit.Between(kit, Random.Shared)) is not { } surprise) yield break;
         // Whoever is still in the middle of something may finish it, but nobody is waited for long.
         Soldier[] all = [.. one.All, .. two.All];
-        for (double t = 0; t < 2 && !all.All(Ready); t += dt) yield return null;
+        for (double t = 0; t < 1.2 && !all.All(Ready); t += dt) yield return null;
         yield return surprise == Surprise.Airdrop ? Airdrop(one, two) : Visit(one, two);
     }
 
@@ -55,6 +55,7 @@ public partial class War
         if (air)
         {
             clod = Enter(new Actor(wide, 11, 5, Draw.Step) { Free = true, Floating = true }, middle, -11, at);
+            clod.Art.IsHitTestVisible = false;
             Also(Grow(clod, 0.05, 1, 0.3));
         }
         yield return Descend(crate);
@@ -91,7 +92,7 @@ public partial class War
             var (west, east) = (grounds[0], grounds[^1]);
             double way = Pick(-1.0, 1), left = west.Offset - 50, right = east.Offset + east.Area.Width + 50;
             var (from, to) = way > 0 ? (left, right) : (right, left);
-            double seconds = Math.Clamp((right - left) / 800, 2.6, 5);
+            double seconds = Math.Clamp((right - left) / 800, 2.6, 3.4);
             var plane = Enter(new Plane(kit.Finish) { Face = way });
             for (double t = 0; t < seconds; t += dt)
             {
@@ -113,7 +114,7 @@ public partial class War
         IEnumerator Descend(Actor load)
         {
             const double tall = 80;
-            double high = load.Y, seconds = Math.Clamp(high / 75, 0.9, 1.9);
+            double high = load.Y, seconds = Math.Clamp(high / 75, 0.9, 1.6);
             var silk = Enter(new Actor(78, tall, 12, c => Draw.CargoChute(c, kit.Finish)) { Free = true, Floating = true }, load.X, load.Y, load.At);
             silk.Art.IsHitTestVisible = false;
             for (double t = 0; t < seconds; t += dt)
@@ -277,7 +278,7 @@ public partial class War
             for (double t = 0; t < 0.3; t += dt) { (hen.X, hen.Y) = (hen.X + way * 70 * dt, 24 * (1 - t / 0.3)); yield return null; }
             (hen.Y, hen.Flaps) = (0, false);
             Also(Talk(winner, "فرخة؟!", 1.2));
-            double pace = Math.Max(75, Math.Abs(end - hen.X) / 1.4);
+            double pace = Math.Max(75, Math.Abs(end - hen.X) / 1.2);
             for (; (end - hen.X) * way > 0; hen.X += way * pace * dt) { hen.Moving = true; yield return null; }
             hen.Flaps = true;
             Also(Flutter());
@@ -329,8 +330,8 @@ public partial class War
         var saucer = Enter(new FlyingSaucer(), at: at);
         double high = Math.Min(at.Headroom - saucer.H * size - 3, x.Tall + 66), side = Pick(-1, 1), jolt = 0;
         bool here = true, open = true;
-        // Near the top of the screen the score would hide it.
-        Sign[] hidden = at.Headroom < 160 ? [.. scores.Values.SelectMany(s => s).Where(s => s.At == at)] : [];
+        // The score would hide the helmet on its way up.
+        Sign[] hidden = [.. scores.Values.SelectMany(s => s).Where(s => s.At == at)];
         foreach (var score in hidden) score.Art.Opacity = 0;
 
         // From far away, small at first, in a curve.
@@ -351,7 +352,7 @@ public partial class War
         var beam = Enter(new Actor(76, high + 10 * size, 25, c => Beam(c, 34 * size)) { Free = true, Floating = true }, x.X, 0, at);
         beam.Art.IsHitTestVisible = false;
         Also(Glow());
-        Also(Talk(x, "خوذتي!!", 1.2));
+        Also(Aside("خوذتي!!", 1.2));
         double head = x.Tall - 15, top = Math.Max(head, high - 9);
         x.Dress(clothes[x]);
         var helmet = Enter(new Actor(34, 17, 27, Draw.LooseHelmet) { Free = true, Floating = true }, x.X, head, at);
@@ -373,7 +374,7 @@ public partial class War
         yield return Wait(0.5);
         Say(judge, "...", Amber);
         yield return Wait(0.7);
-        Also(Talk(x, "اضربوه!", 1));
+        Also(Aside("اضربوه!", 1));
         yield return Wait(0.25);
         Also(Talk(judge, "معاكم!", 1));
 
@@ -397,6 +398,14 @@ public partial class War
         yield return Talk(judge, Pick("في الحرب!", "آه، الحرب!"), 0.9);
         foreach (var army in new[] { host, guest }) army.General.Body.Face = army.Way;
         foreach (var s in all) s.Busy = false;
+
+        // Beside the light, so that the helmet and the saucer stay in sight.
+        IEnumerator Aside(string text, double seconds)
+        {
+            var sign = Enter(new Sign(text), x.X + (x.X > 0 ? -72 : 72), Math.Min(x.Tall + 10, at.Headroom - 18), at);
+            yield return Wait(seconds);
+            Exit(sign);
+        }
 
         IEnumerator Hover()
         {
