@@ -455,6 +455,13 @@ Check("every modern weapon is used", 5, Dealt(Arsenal.Modern, 3).SelectMany(w =>
 Check("who won the training has the sniper", true, new[] { Arsenal.Both, Arsenal.Modern }.All(k => Always(k, (w, _) => w.Count(x => x == Weapon.Sniper) == 1, sniper: true)));
 Check("nobody to arm", 0, new Kit(Arsenal.Modern, Finish.Army).Deal(0, true, new Random(1)).Length);
 
+// Who gets the helicopter in a massive war.
+Side?[] Flyers(Side? stock, bool lone = false) => [.. Enumerable.Range(0, 500).Select(seed => Kit.Flyer(new Edge { Stock = stock }, lone, new Random(seed))).Distinct().Order()];
+Check("who won the supplies flies", (true, true), (Flyers(Side.Left).SequenceEqual([Side.Left]), Flyers(Side.Right).SequenceEqual([Side.Right])));
+Check("without supplies it is drawn by lot", true, Flyers(null).SequenceEqual([Side.Left, Side.Right]));
+Check("fairly", true, Enumerable.Range(0, 1000).Count(seed => Kit.Flyer(new Edge(), false, new Random(seed)) == Side.Left) is > 400 and < 600);
+Check("a lone animal always flies", true, new Side?[] { null, Side.Left, Side.Right }.All(s => Flyers(s, lone: true).SequenceEqual([Side.Left])));
+
 Check("both kinds in bright colours at first", (Arsenal.Both, Finish.Toy, new Kit(Arsenal.Both, Finish.Toy)), (new WarChoices().Weapons, new WarChoices().Finish, new WarChoices().Kit));
 foreach (var (name, chosenKit) in new[] {
     ("an old file", ""),
