@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AttendanceIsland;
 
 /// <summary>A general's plan of battle.</summary>
@@ -19,6 +21,9 @@ public class WarChoices
     public int PerDay { get; set; } = 4;
     /// <summary>How many of the day's wars are massive.</summary>
     public int Massive { get; set; } = 1;
+    [JsonConverter(typeof(KnownName<Arsenal>))] public Arsenal Weapons { get; set; }
+    [JsonConverter(typeof(KnownName<Finish>))] public Finish Finish { get; set; }
+    [JsonIgnore] public Kit Kit => new(Weapons, Finish);
 }
 
 /// <summary>What the preparations changed. Null: not decided.</summary>

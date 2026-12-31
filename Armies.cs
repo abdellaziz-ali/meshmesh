@@ -30,7 +30,7 @@ public partial class World
     {
         var (left, right) = Armies();
         Pet[] cast = [.. left.Pets, .. right.Pets];
-        return cast.Length == 0 ? null : new Plan(Alarmed, cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge));
+        return cast.Length == 0 ? null : new Plan(Alarmed, cast, Roaming || cast.Any(p => p.Home != cast[0].Home), () => new Drill(this, cast, moment, edge, Kit));
     }
 
     /// <summary>Show a preparation at once.</summary>

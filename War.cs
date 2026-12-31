@@ -4,10 +4,13 @@ using System.Windows.Controls;
 namespace AttendanceIsland;
 
 /// <summary>One who fights: an animal, or a dummy of hay.</summary>
-class Soldier(Actor body, Animal? animal)
+class Soldier(Actor body, Animal? animal, Weapon weapon, Arm arm)
 {
     public readonly Actor Body = body;
     public readonly Animal? Animal = animal;
+    public Weapon Weapon = weapon;
+    /// <summary>How its weapon looks, and what it shoots.</summary>
+    public Arm Arm = arm;
     /// <summary>The island it fights from, and its place there.</summary>
     public Spot Ground = body.At;
     public double Place;
@@ -54,7 +57,7 @@ class Army(Side side, List<Soldier> all, int full)
 /// Two armies plan a battle, fight it and make up. The cast lives on one island, which is split in two camps, or on several,
 /// which are cut into a left and a right army. A lone animal fights dummies of hay.
 /// </summary>
-public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act(world, cast)
+public partial class War(World world, Pet[] cast, bool massive, Edge edge, Kit kit) : Act(world, cast)
 {
     const double Longest = 40, Decider = 5;
 
@@ -156,9 +159,14 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
 
         int Full(Side side) => !massive ? 5 : edge.Stock == side ? 14 : 12;
         // Only who was called: another may live here by now.
-        List<Soldier> Enlist(IEnumerable<Pet> who) => [.. who.Where(Has).Select(p => new Soldier(p.Animal, p.Animal))];
-        left = Lead(new Army(Side.Left, Enlist(ours.Pets.Reverse()), Full(Side.Left)), edge.Left);
-        right = Lead(new Army(Side.Right, straw ? [.. Enumerable.Range(0, massive ? 3 : 2).Select(_ => Dummy())] : Enlist(theirs.Pets), Full(Side.Right)), edge.Right);
+        List<Soldier> Enlist(Side side, IEnumerable<Pet> who)
+        {
+            Animal[] all = [.. who.Where(Has).Select(p => p.Animal)];
+            var weapons = kit.Deal(all.Length, sniper: massive && edge.Aim == side, Random.Shared);
+            return [.. all.Zip(weapons, (x, weapon) => new Soldier(x, x, weapon, Armory.Of(weapon, x.Species, kit.Finish)))];
+        }
+        left = Lead(new Army(Side.Left, Enlist(Side.Left, ours.Pets.Reverse()), Full(Side.Left)), edge.Left);
+        right = Lead(new Army(Side.Right, straw ? [.. Enumerable.Range(0, massive ? 3 : 2).Select(_ => Dummy())] : Enlist(Side.Right, theirs.Pets), Full(Side.Right)), edge.Right);
         foreach (var s in right.All.Where(s => s.Animal is null)) s.Body.X = s.Place;
 
         Army Lead(Army army, Tactic? plan)
@@ -175,7 +183,7 @@ public partial class War(World world, Pet[] cast, bool massive, Edge edge) : Act
             return army;
         }
 
-        Soldier Dummy() => new(Enter(new HayMan { Floating = true }, 0, -60), null);
+        Soldier Dummy() => new(Enter(new HayMan { Floating = true }, 0, -60), null, Weapon.Own, hay);
     }
 
     double Front(Spot at, int count) => !Shared ? at.Reach - 48 : -at.Reach * (count > 1 ? 0.4 : 0.7);

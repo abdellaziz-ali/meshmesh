@@ -41,14 +41,14 @@ public class Group(World world, Pet[] cast, Func<Group, IEnumerator> play) : Act
     Animal[] But(params Animal[] who) => [.. all.Except(who)];
 
     /// <summary>In a row with weapons and helmets, only to look at. Now and then they turn round. It never ends.</summary>
-    public IEnumerator Arms()
+    public IEnumerator Arms(Weapon weapon, Finish finish)
     {
         for (int i = 0; i < all.Length; i++)
         {
             // Wider apart than they live, so that no weapon lies over a neighbour.
             (all[i].Free, all[i].X) = (true, (i - (all.Length - 1) / 2.0) * 105);
             Costume(all[i], Draw.Helmet);
-            all[i].Hold(Armory.Of(all[i].Species).Weapon);
+            all[i].Hold(Armory.Of(weapon, all[i].Species, finish).Weapon);
         }
         for (double face = 1; ; face = -face)
         {

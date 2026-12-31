@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace AttendanceIsland;
 
 /// <summary>One preparation for the massive war. What it changes was decided before; the scene shows it.</summary>
-public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(world, cast)
+public class Drill(World world, Pet[] cast, Moment moment, Edge edge, Kit kit) : Act(world, cast)
 {
     /// <summary>The part of an army that stands on one island, or on one half of it. The first one leads.</summary>
     class Camp
@@ -35,6 +35,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     readonly bool trip = cast.Any(p => p.Home != cast[0].Home || p.Animal.At != p.Home);
     readonly Action<Canvas>?[] clothes = [.. cast.Select(p => p.Animal.Outfit)];
     Camp[] camps = [];
+    readonly Dictionary<Actor, Arm> arms = [];
 
     /// <summary>However it ends, everybody has its own clothes and an empty paw.</summary>
     public override void ClearStage()
@@ -61,6 +62,9 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         foreach (var p in Cast) if (p.Animal.At != p.Home) yield return Ride(p.Animal, p.Home, 140);
         var (left, right) = world.Armies();
         camps = [.. Pitch(Side.Left, left), .. Pitch(Side.Right, right)];
+        // The one closest to the enemy first, as in the war: it will be the general there.
+        Equip(Side.Left, left.Pets.Reverse());
+        Equip(Side.Right, right.Pets);
         yield return moment switch
         {
             Moment.Council => Council(),
@@ -74,6 +78,19 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         Undress();
         yield return Back(Cast);
         yield return Wait(0.3);
+    }
+
+    /// <summary>Everybody gets a weapon, by the rules of the war. The oath comes after the training, so its sniper is there.</summary>
+    void Equip(Side side, IEnumerable<Pet> army)
+    {
+        Animal[] all = [.. army.Select(p => p.Animal)];
+        var weapons = kit.Deal(all.Length, sniper: moment == Moment.Oath && edge.Aim == side, Random.Shared);
+        foreach (var (x, weapon) in all.Zip(weapons)) arms[x] = Armory.Of(weapon, x.Species, kit.Finish);
+    }
+
+    void TakeArms()
+    {
+        foreach (var (who, arm) in arms) ((Animal)who).Hold(arm.Weapon);
     }
 
     IEnumerable<Camp> Pitch(Side side, World.Force force)
@@ -282,7 +299,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
         const double first = 36, step = 34;
         double Length(Camp c) => c.Fit(LengthOf(c, first, step) + 80);
         Helmets();
-        foreach (var x in camps.SelectMany(c => c.All).OfType<Animal>()) x.Hold(Armory.Of(x.Species).Weapon);
+        TakeArms();
         var targets = camps.ToDictionary(c => c, c => Enter(new Actor(30, 42, 8, Draw.Target), c.Place(Length(c), Length(c)), -42, c.Spot));
         var stuck = new List<Actor>();
         foreach (var t in targets.Values) Also(Rise(t));
@@ -312,7 +329,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
             {
                 var from = c.All[i % c.All.Length];
                 from.Face = c.Front;
-                var (draw, wide, tall, splash) = from is Animal a && Armory.Of(a.Species) is var arm ? (arm.Shot, arm.ShotWide, arm.ShotTall, arm.Splash) : (Draw.Hay, 14, 12, Amber);
+                var (draw, wide, tall, splash) = arms.TryGetValue(from, out var arm) ? (arm.Shot, arm.ShotWide, arm.ShotTall, arm.Splash) : (Draw.Hay, 14, 12, Amber);
                 yield return Shake(from, 0.35, 9, 26);
                 var shot = Enter(new Actor(wide, tall, 16, draw) { Free = true, Floating = true, Size = 0.8 }, from.X + c.Front * 18, 20, c.Spot);
                 // The better army hits the middle. The other hits the edge, and once nothing at all.
@@ -570,7 +587,7 @@ public class Drill(World world, Pet[] cast, Moment moment, Edge edge) : Act(worl
     {
         const double first = 46, step = 34;
         Helmets();
-        foreach (var x in camps.SelectMany(c => c.All).OfType<Animal>()) x.Hold(Armory.Of(x.Species).Weapon);
+        TakeArms();
         yield return Each(c => Line(c, LengthOf(c, first, step), first, step));
         var crates = new List<Actor>();
         foreach (var c in camps)

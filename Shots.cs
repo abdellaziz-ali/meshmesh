@@ -3,7 +3,7 @@ using System.Windows.Controls;
 
 namespace AttendanceIsland;
 
-/// <summary>What the twelve weapons do. One attack goes from raising the weapon to its effect.</summary>
+/// <summary>What the weapons do. One attack goes from raising the weapon to its effect.</summary>
 public partial class War
 {
     /// <summary>What an attack aims at: a soldier, or a fort.</summary>
@@ -55,10 +55,21 @@ public partial class War
     {
         var who = Anyone(enemy, from);
         var at = own.Besieging && enemy.Fort is { } fort ? new Mark(fort, null) : new Mark(who.Body, who);
+        var arm = from.Arm;
+        if (from.Animal is null) return Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 60, 360));
+        return from.Weapon switch
+        {
+            Weapon.Own => UseOwn(from, from.Animal.Species, own, enemy, at),
+            _ => Shoot(from, own, enemy, at, arm, Arc(from, at, 1700, 60, 720)),
+        };
+    }
+
+    /// <summary>The weapon that belongs to its kind.</summary>
+    IEnumerator UseOwn(Soldier from, Species kind, Army own, Army enemy, Mark at)
+    {
+        var arm = from.Arm;
         bool third = from.Turns % 3 == 0;
-        if (from.Animal is null) return Shoot(from, own, enemy, at, hay, Arc(from, at, 1500, 60, 360));
-        var arm = Armory.Of(from.Animal.Species);
-        return from.Animal.Species switch
+        return kind switch
         {
             Species.Cat => Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 90, 720), hit: Tangle),
             Species.Dog => Boomerang(from, own, enemy, at, arm),
@@ -92,8 +103,8 @@ public partial class War
     bool Hits(Army own, Army enemy, Mark at, bool archer = false) =>
         Chance(Campaign.Odds(own.Aim, archer, cover: at.Who is not null && enemy.Fort is not null, smoke: clock < enemy.SmokeUntil));
 
-    /// <summary>A lion that is not busy knocks back what misses it.</summary>
-    bool Parries(Mark at) => at.Who is { Animal.Species: Species.Lion, Busy: false, Away: false } lion && clock >= lion.DazedUntil;
+    /// <summary>A lion with its sword that is not busy knocks back what misses it.</summary>
+    bool Parries(Mark at) => at.Who is { Animal.Species: Species.Lion, Weapon: Weapon.Own, Busy: false, Away: false } lion && clock >= lion.DazedUntil;
 
     /// <summary>Still there when the shot arrives.</summary>
     static bool There(Mark at) => at.Who is not { Away: true } && !at.Body.Free;
@@ -232,7 +243,7 @@ public partial class War
     {
         yield return Raise(from, enemy);
         bool good = Hits(own, enemy, at), back = !good && Parries(at);
-        bool eats = arm.Shot == Armory.Of(Species.Penguin).Shot && !back && at.Who?.Animal is not null && Chance(25);
+        bool eats = from is { Weapon: Weapon.Own, Animal.Species: Species.Penguin } && !back && at.Who?.Animal is not null && Chance(25);
         int lucky = Random.Shared.Next(count), busy = count;
         var fly = Arc(from, at, 1700, height, 360);
         var miss = new Miss();

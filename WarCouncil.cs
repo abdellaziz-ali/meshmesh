@@ -120,7 +120,7 @@ public partial class War
 
     void Rearm(Soldier s)
     {
-        if (armed) s.Animal?.Hold(Armory.Of(s.Animal.Species).Weapon);
+        if (armed) s.Animal?.Hold(s.Arm.Weapon);
     }
 
     // ---- The score ----
