@@ -16,7 +16,7 @@ public abstract partial class Act(World world, Pet[] cast) : Director(world)
     public void Start() => Run(Play());
     protected abstract IEnumerator Play();
 
-    protected double Way(Actor from, Actor to) => Math.Sign(world.Row(to) - world.Row(from));
+    protected double Way(Actor from, Actor to) => Math.Sign(Gap(from, to));
 
     protected IEnumerator Both(IEnumerator one, IEnumerator two)
     {

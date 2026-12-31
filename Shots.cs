@@ -30,6 +30,7 @@ public partial class War
             flying += Load(from);
             yield return Use(from, own, enemy);
             flying -= Load(from);
+            if (!from.Body.Free) from.Body.Face = own.Way; // it may have shot the other way round
         }
         if (clock >= from.DazedUntil) Rearm(from); else Also(Sober(from));
         from.Busy = false;
@@ -56,8 +57,10 @@ public partial class War
         var who = Anyone(enemy, from);
         var at = own.Besieging && enemy.Fort is { } fort ? new Mark(fort, null) : new Mark(who.Body, who);
         var arm = from.Arm;
+        if (!from.Body.Free && Way(from.Body, at.Body) is not 0 and var way) from.Body.Face = way;
         if (at.Who is not null && Tempting(enemy, from, who) is { } ride) return ShootAt(from, own, enemy, ride);
         if (who.Rides && at.Who is not null) return Lost(from, who); // nobody shoots at a parachute, or at somebody who pushes
+        if (from.Body.Face == -own.Way && Chance(40)) Say(from.Body, Pick("من ورا!", "مش هياخدوا بالهم!"), Blue);
         if (from.Animal is null) return Shoot(from, own, enemy, at, arm, Arc(from, at, 1500, 60, 360));
         return from.Weapon switch
         {
@@ -92,10 +95,10 @@ public partial class War
 
     // ---- Aiming ----
 
-    /// <summary>Somebody of this army who stands on its own ground, if there is one. Only the two nearest islands: shots do not cross every screen.</summary>
-    static Soldier Anyone(Army army, Soldier from)
+    /// <summary>Somebody of this army who stands on its own ground, if there is one. Only the two nearest islands: shots do not cross every screen, but they may go round.</summary>
+    Soldier Anyone(Army army, Soldier from)
     {
-        var near = army.All.Select(s => s.Ground).Distinct().OrderBy(g => Math.Abs(g.Offset - from.Ground.Offset)).Take(2).ToArray();
+        var near = army.All.Select(s => s.Ground).Distinct().OrderBy(g => world.Apart(g, from.Ground)).Take(2).ToArray();
         var all = army.All.Where(s => near.Contains(s.Ground)).ToArray();
         var there = all.Where(s => !s.Away && !s.Body.Free).ToArray();
         return Pick(there.Length > 0 ? there : all);
@@ -116,7 +119,7 @@ public partial class War
     Flight Arc(Soldier from, Mark at, double speed, double height, double spin, double least = 0.6, double most = 1.3)
     {
         double seconds = Time(from.Body, at.Body, speed, least, most);
-        return (shot, row, y) => Fly(shot, row, y, seconds, height, Math.Sign(row - world.Row(shot)) * spin);
+        return (shot, row, y) => Fly(shot, row, y, seconds, height, Math.Sign(Toward(world.Row(shot), row) - world.Row(shot)) * spin);
     }
 
     /// <summary>Straight up, and down on the target.</summary>
@@ -125,14 +128,14 @@ public partial class War
         double way = shot.Face;
         shot.Angle = -90 * way;
         yield return Fly(shot, world.Row(shot), Math.Max(shot.Y + 10, Math.Min(150, shot.At.Headroom - 24)), 0.45);
-        double gap = Math.Abs(row - world.Row(shot));
+        double gap = Math.Abs(Toward(world.Row(shot), row) - world.Row(shot));
         shot.Angle = way * Math.Atan2(shot.Y - y, gap) * 180 / Math.PI;
         yield return Fly(shot, row, y, Math.Clamp(gap / 1700, 0.4, 1.1));
     }
 
     Actor Launch(Soldier from, Arm arm, Mark at)
     {
-        double way = Math.Sign(world.Row(at.Body) - world.Row(from.Body));
+        double way = Way(from.Body, at.Body);
         var shot = Enter(new Actor(arm.ShotWide, arm.ShotTall, 16, arm.Shot) { Free = true, Floating = true }, from.Body.X + way * 26, from.Body.Y + 19, from.Body.At);
         (shot.Face, shot.Art.IsHitTestVisible) = (way, false);
         if (from.Weapon != Weapon.Own) (shot.X, shot.Y) = Muzzle(from, way);
@@ -221,7 +224,7 @@ public partial class War
     IEnumerator Dodge(Mark at, Actor shot, Miss miss)
     {
         if (at.Who is null) yield break;
-        while (!miss.Landed && Math.Abs(world.Row(shot) - world.Row(at.Body)) > 90) yield return null;
+        while (!miss.Landed && Math.Abs(Gap(shot, at.Body)) > 90) yield return null;
         yield return Evade(at);
     }
 
@@ -525,7 +528,7 @@ public partial class War
         while (from.Body.InAir) yield return null;
         bool good = Hits(own, enemy, at);
         var fly = Arc(from, at, 1900, 22, 0, 0.4, 0.9);
-        double way = own.Way, next = 0, wet = 0;
+        double way = Way(from.Body, at.Body), next = 0, wet = 0;
         // Never more than a few drops in the air when many shoot: bigger ones, further apart.
         double pace = massive ? Math.Max(0.08, Time(from.Body, at.Body, 1900, 0.4, 0.9) / (JetLoad - 1)) : 0.08;
         bool arrived = false;

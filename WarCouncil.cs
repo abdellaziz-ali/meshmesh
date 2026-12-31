@@ -132,7 +132,7 @@ public partial class War
         // Over each of its islands. Two signs over one island must not touch.
         scores[army] = [.. army.All.GroupBy(s => s.Ground).Select(camp =>
         {
-            var (sign, first) = (Enter(new Sign("") { Fixed = true }, at: camp.Key), camp.First());
+            var (sign, first) = (Enter(new Sign("") { Fixed = true, Edge = Draw.Paint(Draw.Colours(army.Side).Fill) }, at: camp.Key), camp.First());
             Also(Hover(sign, first, Shared ? -army.Way * Math.Max(Math.Abs(first.Place), 78) : first.Place));
             return sign;
         })];
@@ -141,9 +141,16 @@ public partial class War
 
     void Count(Army army)
     {
-        string who = army.General.Animal is not { } x ? "جيش القش" : x.Name + (army.All.Count > 1 && !Shared ? " وجيشه" : "");
         string hearts = army.Full > 7 ? $"♥ {army.Hearts}/{army.Full}" : new string('♥', army.Hearts) + new string('♡', army.Full - army.Hearts);
-        foreach (var sign in scores.GetValueOrDefault(army) ?? []) sign.Text = $"{who}  {hearts}";
+        foreach (var sign in scores.GetValueOrDefault(army) ?? []) sign.Text = $"{Who(sign.At)}  {hearts}";
+
+        // An army on several islands has its own name on each of them: that of the general, and elsewhere who fights with it.
+        string Who(Spot at)
+        {
+            if (army.General.Animal is not { } x) return "جيش القش";
+            if (army.General.Ground != at && army.All.FirstOrDefault(s => s.Ground == at)?.Animal is { } ally) return $"{ally.Name} مع {x.Name}";
+            return x.Name + (army.All.Count > 1 && !Shared ? " وجيشه" : "");
+        }
     }
 
     IEnumerator Hover(Sign sign, Soldier over, double x)

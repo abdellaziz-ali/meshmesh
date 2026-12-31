@@ -54,6 +54,13 @@ public partial class War
         return world.Spots.Where(s => s.Offset >= from && s.Offset <= to).Min(s => s.Headroom);
     }
 
+    /// <summary>The least room on the way from one place to another, also round the ring.</summary>
+    double Under(double from, double to)
+    {
+        double low = Math.Min(from, to), high = Math.Max(from, to), whole = world.Whole;
+        return world.Spots.Where(s => new[] { 0, -whole, whole }.Any(turn => s.Offset + turn <= high && s.Offset + s.Area.Width + turn > low)).Select(s => s.Headroom).DefaultIfEmpty(world.Spots.Min(s => s.Headroom)).Min();
+    }
+
     // ---- Who goes along ----
 
     /// <summary>The general speaks, with a radio in its paw if there is somebody at the other end.</summary>
@@ -160,12 +167,13 @@ public partial class War
         Dismiss(own, pilot);
         riding--;
 
-        // Three drops, each on somebody else if there is one, and a turn after each.
+        // Three drops and a turn after each. With several islands of the enemy, one after the other.
         IEnumerator Raids()
         {
+            Spot[] islands = [.. enemy.All.Select(s => s.Ground).Distinct().OrderBy(g => way * g.Offset)];
             for (int i = 0; i < 3 && !Over && ride.Hits < Enough; i++)
             {
-                var at = Aimed(enemy, pilot);
+                var at = Aimed(enemy, pilot, islands[Math.Min(i, islands.Length - 1)]);
                 yield return Reach(world.Row(at.Body), over: false);
                 if (Over || ride.Hits >= Enough) yield break;
                 yield return Room(ride, () => Drop(ride, own, enemy, at));
@@ -177,11 +185,14 @@ public partial class War
         }
 
         // To another place in the sky, as low as the lowest island on the way asks for. An army that has fallen or won comes home fast.
+        // With three screens or more it always flies on in the same direction, so that it comes over every one of them on its way round.
         IEnumerator Reach(double row, bool over)
         {
-            double far = Math.Abs(row - world.Row(copter));
-            double y = Sky(Lowest([copter.At, world.SpotAt(row)])).Y;
-            yield return Cruise(ride, row, y, Over && over ? Math.Clamp(far / 1900, 0.4, 1.1) : Math.Clamp(far / 900, 0.9, 1.8), home: over);
+            double here = world.Row(copter), to = Over ? Toward(here, row) : row;
+            bool round = !Over && world.Spots.Count > 2 && copter.At != world.SpotAt(row) && world.Spots.Min(s => s.Headroom) >= LeastSky;
+            if (round) to = here + way * world.Wrap(way * (row - here));
+            double far = Math.Abs(to - here);
+            yield return Cruise(ride, to, Sky(Under(here, to)).Y, Over && over ? Math.Clamp(far / 1900, 0.4, 1.1) : Math.Max(Math.Clamp(far / 900, 0.9, 1.8), far / 1100), home: over);
         }
 
         IEnumerator Depart()
@@ -247,14 +258,14 @@ public partial class War
         var m = ride.Body;
         double row0 = world.Row(m), y0 = ride.Y, size0 = m.Size, far = row - row0;
         // Under a lower sky it gets smaller, before it is there.
-        double size = y < 10 ? size0 : Sky(on?.Headroom ?? Lowest([m.At, world.SpotAt(row)])).Size;
+        double size = y < 10 ? size0 : Sky(on?.Headroom ?? Under(row0, row)).Size;
         double look = Math.Abs(far) > 30 ? Math.Sign(far) : m.Face < 0 ? -1 : 1;
         bool decided = Over;
         for (double t = dt; ; t += dt)
         {
             double part = Math.Min(1, t / seconds), climb = Soft(Math.Min(1, part * (Math.Abs(far) > 30 ? 2 : 1)));
             double now = row0 + far * Soft(part);
-            if (on is null) world.MoveTo(m, now); else (m.At, m.X) = (on, now - world.Row(on, 0));
+            if (on is null) MoveTo(m, now); else (m.At, m.X) = (on, now - world.Row(on, 0));
             (ride.Y, m.Size) = (y0 + (y - y0) * climb, size0 + (size - size0) * climb);
             m.Face = look > 0 ? Math.Min(1, m.Face + dt * 7) : Math.Max(-1, m.Face - dt * 7);
             if (Math.Abs(m.Face) < 0.45) m.Face = look * 0.45; // never so narrow that its pilot sticks out
@@ -280,14 +291,14 @@ public partial class War
         bool good = Chance(Campaign.Odds(own.Aim, archer: false, cover: false, smoke: clock < enemy.SmokeUntil));
         var ground = at.Body.At;
         double x = Math.Clamp(at.Body.X + (good ? 0 : (Chance(50) ? 1 : -1) * R(36, 52)), -ground.Width / 2 + 10, ground.Width / 2 - 10);
-        double row0 = world.Row(load), row = world.Row(ground, x), y0 = load.Y, y = !good ? 0 : Math.Min(y0, at.Who is null ? 40 : 24);
+        double row0 = world.Row(load), row = Toward(row0, world.Row(ground, x)), y0 = load.Y, y = !good ? 0 : Math.Min(y0, at.Who is null ? 40 : 24);
         double seconds = Math.Clamp(Math.Sqrt(2 * Math.Max(0, y0 - y) / Actor.Gravity), 0.35, 0.8);
         var miss = new Miss();
         if (!good) Also(Dodge(at, load, miss));
         for (double t = dt; ; t += dt)
         {
             double part = Math.Min(1, t / seconds);
-            world.MoveTo(load, row0 + (row - row0) * part);
+            MoveTo(load, row0 + (row - row0) * part);
             load.Y = y0 + (y - y0) * part * part;
             if (part >= 1) break;
             yield return null;
@@ -309,7 +320,7 @@ public partial class War
         Also(Grow(body, m.Size, 1, 0.3));
         Also(Talk(body, Pick("يا مامااا!", "بنقع!"), 1.3));
         body.Angle = 0;
-        double row = world.Row(ground, pilot.Place), far = Math.Abs(row - world.Row(body));
+        double row = Toward(world.Row(body), world.Row(ground, pilot.Place)), far = Math.Abs(row - world.Row(body));
         double high = Math.Clamp(Math.Min(body.At.Headroom, ground.Headroom) - body.Tall - 40, 24, 130);
         // Thrown out, most of the way home.
         yield return Fly(body, row - Math.Sign(row - world.Row(body)) * Math.Min(60, far), Math.Max(high, Math.Min(body.Y, high + 20)), Math.Clamp(far / 1900, 0.4, 1.2), 40, 360);
@@ -379,7 +390,10 @@ public partial class War
             yield return Room(ride, () => Fire(ride, own, enemy));
             if (Over) break;
             yield return Recoil();
+            tank.Face = way; // it may have shot the other way round
         }
+        tank.Face = way;
+        Rolled();
         ride.Out = false;
 
         // It has had enough.
@@ -461,8 +475,8 @@ public partial class War
             for (double t = 0; t < 0.5; t += dt)
             {
                 double jolt = Math.Sin(Math.PI * Math.Min(1, t / 0.5));
-                tank.Angle = -way * 5 * jolt;
-                tank.X -= way * (t < 0.2 ? 60 : 0) * dt;
+                tank.Angle = -tank.Face * 5 * jolt;
+                tank.X -= tank.Face * (t < 0.2 ? 60 : 0) * dt;
                 Rolled();
                 yield return null;
             }
@@ -477,6 +491,11 @@ public partial class War
         var tank = (Tank)ride.Body;
         var at = Aimed(enemy, ride.Crew);
         bool toy = kit.Finish == Finish.Toy, good = Hits(own, enemy, at);
+        if (Way(tank, at.Body) is not 0 and var way && way != tank.Face)
+        {
+            tank.Face = way;
+            tank.Carry(ride.Manned ? ride.Crew.Animal : null);
+        }
         var (x, y) = tank.On(Tank.MuzzleX, Tank.MuzzleY);
         var shot = Enter(toy ? new Actor(11, 11, 16, Draw.Snowball) { Size = 2.3 } : new Actor(26, 12, 16, Draw.Shell) { Size = 1.25 }, x, y - (toy ? 12 : 7), tank.At);
         (shot.Free, shot.Floating, shot.Face, shot.Art.IsHitTestVisible) = (true, true, tank.Face, false);
@@ -486,7 +505,7 @@ public partial class War
         Say(ride.Crew.Body, "بووم!", Amber);
         var miss = new Miss();
         if (!good) Also(Dodge(at, shot, miss));
-        double aside = good ? 0 : own.Way * R(38, 56);
+        double aside = good ? 0 : shot.Face * R(38, 56);
         yield return Seek(shot, at, aside, good ? 12 : 2, Time(tank, at.Body, 1500, 0.55, 1.2), 46, toy ? 420 : 0);
         miss.Landed = true;
         flying--;
@@ -498,9 +517,11 @@ public partial class War
     // ---- Shots at a vehicle ----
 
     /// <summary>Whom a vehicle shoots at. Somebody in a vehicle is hit only with it.</summary>
-    static Mark Aimed(Army enemy, Soldier from)
+    /// <param name="on">Rather somebody on this island.</param>
+    Mark Aimed(Army enemy, Soldier from, Spot? on = null)
     {
-        var who = Anyone(enemy, from);
+        var there = enemy.All.Where(s => s.Ground == on && !s.Away && !s.Body.Free).ToArray();
+        var who = there.Length > 0 ? Pick(there) : Anyone(enemy, from);
         return enemy.Ride is { Out: true } ride && ride.Crew == who ? new Mark(ride.Body, null) : new Mark(who.Body, who);
     }
 
@@ -509,7 +530,7 @@ public partial class War
     {
         if (enemy.Ride is not { Out: true } ride) return null;
         if (ride.Crew == who) return ride;
-        bool near = Math.Abs(world.Spots.IndexOf(ride.Body.At) - world.Spots.IndexOf(from.Ground)) < 2;
+        bool near = world.Apart(ride.Body.At, from.Ground) < 2;
         return near && Chance(ride.Flies ? 55 : 25) ? ride : null;
     }
 
@@ -569,12 +590,19 @@ public partial class War
     /// <param name="up">So far above the ground, or above the middle of a vehicle.</param>
     IEnumerator Seek(Actor shot, Mark at, double aside, double up, double seconds, double height, double spin)
     {
-        double row0 = world.Row(shot), y0 = shot.Y, row = world.Row(at.Body) + aside;
+        double row0 = world.Row(shot), y0 = shot.Y, was = world.Row(at.Body), row = Toward(row0, was) + aside;
         for (double t = dt; ; t += dt)
         {
             double part = Math.Min(1, t / seconds), y = up, x1 = world.Row(shot), y1 = shot.Y;
-            if (at.Who is null) (row, y) = (world.Row(at.Body) + aside, at.Body.Y + at.Body.H * at.Body.Size * 0.4 + up);
-            world.MoveTo(shot, row0 + (row - row0) * part);
+            if (at.Who is null)
+            {
+                // It may leave the last screen meanwhile and come in at the first.
+                double now = world.Row(at.Body), moved = now - was;
+                if (Ring && Math.Abs(moved) > world.Whole / 2) moved -= Math.Sign(moved) * world.Whole;
+                (row, was) = (row + moved, now);
+                y = at.Body.Y + at.Body.H * at.Body.Size * 0.4 + up;
+            }
+            MoveTo(shot, row0 + (row - row0) * part);
             shot.Y = Math.Min(shot.At.Headroom - shot.H * shot.Size - 3, y0 + (y - y0) * part + 4 * height * part * (1 - part));
             if (spin != 0) shot.Angle += shot.Face * spin * dt;
             else shot.Angle = -shot.Face * Math.Atan2(shot.Y - y1, Math.Max(1, Math.Abs(world.Row(shot) - x1))) * 180 / Math.PI;
@@ -637,12 +665,12 @@ public partial class War
 
     // ---- The parade ----
 
-    /// <summary>The helicopter of the winners crosses over their parade and pulls a banner. Its pilot marches below, so a duck flies it.</summary>
+    /// <summary>The helicopter of the winners crosses every screen over their parade and pulls a banner. Its pilot marches below, so a duck flies it.</summary>
     IEnumerator FlyPast(Army winners)
     {
         yield return Wait(1.2);
         var camps = winners.All.Select(s => s.Ground).ToArray();
-        var spots = world.Spots.Where(s => s.Offset >= camps.Min(c => c.Offset) && s.Offset <= camps.Max(c => c.Offset)).ToArray();
+        var spots = world.Spots.Count > 2 && world.Spots.Min(s => s.Headroom) >= LeastSky ? [.. world.Spots] : world.Spots.Where(s => s.Offset >= camps.Min(c => c.Offset) && s.Offset <= camps.Max(c => c.Offset)).ToArray();
         double way = winners.Way, tail = Copter.Wide / 2 + 190, low = spots[0].Offset, high = spots[^1].Offset + spots[^1].Area.Width;
         var (y, size) = Sky(spots.Min(s => s.Headroom));
         var copter = Bring(new Copter(winners.Side, kit.Finish, alone: true) { Size = size, Face = way }, 0, y, spots[0]);

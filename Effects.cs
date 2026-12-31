@@ -112,11 +112,13 @@ public abstract partial class Act
     /// <param name="smoke">It leaves a thin line that fades after it.</param>
     protected IEnumerator Tracer(Spot from, double x, double y, double row, double toY, double seconds, bool smoke)
     {
-        double start = world.Row(from, x), way = row - start, length = Math.Max(1, new Vector(way, toY - y).Length);
+        double start = world.Row(from, x), way = (row = Toward(start, row)) - start, length = Math.Max(1, new Vector(way, toY - y).Length);
         double low = Math.Min(start, row), high = Math.Max(start, row);
         // Each screen draws its own part.
-        var parts = world.Spots.Where(s => s.Offset < high + 1 && s.Offset + s.Area.Width > low - 1).Select(s =>
+        double[] turns = Ring ? [0, -world.Whole, world.Whole] : [0];
+        var parts = turns.SelectMany(turn => world.Spots.Select(s => (Spot: s, Turn: turn))).Where(p => p.Spot.Offset + p.Turn < high + 1 && p.Spot.Offset + p.Turn + p.Spot.Area.Width > low - 1).Select(p =>
         {
+            var (s, turn) = p;
             var part = Enter(new Actor(0, 0, 18) { Free = true, Floating = true }, at: s);
             part.Art.IsHitTestVisible = false;
             Line Streak(string colour, double width)
@@ -125,7 +127,7 @@ public abstract partial class Act
                 part.Art.Children.Add(line);
                 return line;
             }
-            return (Prop: part, Trace: Streak("#C8DEDCD4", 2.2), Glow: Streak("#B0FF9A1F", 5), Light: Streak("#FFFBE6", 2.2));
+            return (Prop: part, Turn: turn, Trace: Streak("#C8DEDCD4", 2.2), Glow: Streak("#B0FF9A1F", 5), Light: Streak("#FFFBE6", 2.2));
         }).ToArray();
 
         for (double t = 0; t < seconds; t += dt)
@@ -134,26 +136,26 @@ public abstract partial class Act
             double head = Math.Min(1, (t + dt) / seconds), tail = Math.Max(0, head - Math.Max(46 / length, 1.2 * dt / seconds));
             foreach (var p in parts)
             {
-                Stretch(p.Prop.At, p.Glow, tail, head);
-                Stretch(p.Prop.At, p.Light, tail, head);
-                if (smoke) Stretch(p.Prop.At, p.Trace, 0, head);
+                Stretch(p.Prop.At, p.Turn, p.Glow, tail, head);
+                Stretch(p.Prop.At, p.Turn, p.Light, tail, head);
+                if (smoke) Stretch(p.Prop.At, p.Turn, p.Trace, 0, head);
             }
             yield return null;
         }
         foreach (var p in parts)
             if (smoke) Also(Fade(p.Prop, p.Trace, p.Glow, p.Light)); else Exit(p.Prop);
 
-        void Stretch(Spot spot, Line line, double a, double b)
+        void Stretch(Spot spot, double turn, Line line, double a, double b)
         {
             // The part of a to b that lies on this screen.
-            double left = spot.Offset, right = left + spot.Area.Width;
+            double left = spot.Offset + turn, right = left + spot.Area.Width;
             if (Math.Abs(way) > 0.01)
             {
                 double one = (left - start) / way, two = (right - start) / way;
                 (a, b) = (Math.Max(a, Math.Min(one, two)), Math.Min(b, Math.Max(one, two)));
             }
             line.Visibility = a < b ? Visibility.Visible : Visibility.Hidden;
-            double X(double part) => start + way * part - world.Row(spot, 0);
+            double X(double part) => start + way * part - turn - world.Row(spot, 0);
             double Y(double part) => -Math.Min(y + (toY - y) * part, spot.Headroom - 3);
             (line.X1, line.Y1, line.X2, line.Y2) = (X(a), Y(a), X(b), Y(b));
         }
@@ -257,6 +259,7 @@ public abstract partial class Act
                 double x0 = row, y0 = y;
                 Follow();
                 (row, y) = (world.Row(source), source.Y);
+                if (Ring && Math.Abs(row - x0) > world.Whole / 2) x0 = row; // it came in at the other side
                 source.Size = 0.8 + Math.Sin(t * 40) * 0.2;
                 // A fast one leaves several puffs in one picture, evenly along its way.
                 double step = Math.Min(2, Math.Max(dt * 14, new Vector(row - x0, y - y0).Length / 11));
@@ -436,7 +439,7 @@ public abstract partial class Act
     protected IEnumerator Chute(Actor a, Spot to, double x)
     {
         const double wide = 68, tall = 74;
-        double from = world.Row(a), high = a.Y, goal = world.Row(to, Math.Clamp(x, -to.Reach, to.Reach));
+        double from = world.Row(a), high = a.Y, goal = Toward(from, world.Row(to, Math.Clamp(x, -to.Reach, to.Reach)));
         a.Walks++;
         double seconds = Math.Clamp(high / 62, 1, 2.3), late = R(0, 1) < 0.5 ? 0 : Math.PI;
         (a.Free, a.Floating, a.Airborne, a.Vy) = (true, true, true, 0);
@@ -446,14 +449,14 @@ public abstract partial class Act
         {
             double part = Math.Min(1, t / seconds), calm = Math.Min(1, (1 - part) * 4);
             double swing = Math.Sin(t * 4.2 + late) * calm;
-            world.MoveTo(a, from + (goal - from) * part + swing * 9);
+            MoveTo(a, from + (goal - from) * part + swing * 9);
             a.Y = high * (1 - part);
             a.Angle = -swing * 15;
             Hang(Math.Min(1, 0.25 + t * 4));
             if (part >= 1) break;
             yield return null;
         }
-        world.MoveTo(a, goal);
+        MoveTo(a, goal);
         Land(a);
         Also(Collapse(Chance(50) ? 1 : -1));
         for (int i = 0; i < 4; i++) Dot(a.X + R(-14, 8), 2, R(-40, 40), R(4, 16), R(4, 8), "#F1EFE8", R(0.3, 0.5), at: a.At);
