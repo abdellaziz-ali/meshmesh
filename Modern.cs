@@ -317,7 +317,7 @@ public partial class War
         var ground = at.Body.At;
         // Past those it misses, but never off their island.
         double goal = at.Body.X + way * (good ? R(-14, 8) : R(Blast + 14, Blast + 34));
-        // An island may get narrower while it flies, rolls or lies there.
+        // An island may get narrower while it flies, rolls or is about to go off. A dud stays where it stopped.
         double On(double x) => Math.Clamp(x, -ground.Reach - 10, ground.Reach + 10);
         goal = On(goal);
         yield return Fly(shell, world.Row(ground, goal - way * R(56, 76)), 0, Time(from.Body, at.Body, 1500, 0.6, 1.3), 70, way * 540);
@@ -453,13 +453,15 @@ public partial class War
         if (ride.Flies) yield return LeanTo(body, target);
         bool good = Reached(enemy, ride, sniper ? 80 : 62);
         int count = from.Weapon switch { Weapon.Pistol => Pair, Weapon.Gun => Salvo, _ => 1 }, lucky = Random.Shared.Next(count), busy = count;
+        bool fired = false;
         for (int i = 0; i < count; i++)
         {
             if (Upset(from)) { busy -= count - i; break; }
+            fired = true;
             Also(from.Weapon is Weapon.Bazooka or Weapon.Grenade ? Big(good) : Live ? Line(good && i == lucky) : Piece(good && i == lucky));
             yield return Wait(Live ? 0.09 : 0.12);
         }
-        if (from.Weapon != Weapon.Bazooka && !body.Free) body.Angle = 0; // a bazooka falls back by itself
+        if ((from.Weapon != Weapon.Bazooka || !fired) && !body.Free) body.Angle = 0; // whoever fires a bazooka falls back by itself
         while (busy > 0) yield return null;
         if (!good && ride.Out) Say(ride.Crew.Body, Pick("هاها", "ولا الهوا"), Green);
 
