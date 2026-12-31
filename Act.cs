@@ -5,7 +5,7 @@ using System.Windows.Shapes;
 namespace AttendanceIsland;
 
 /// <summary>A scene that several animals share. While it runs, it alone moves them.</summary>
-public abstract class Act(World world, Pet[] cast) : Director(world)
+public abstract partial class Act(World world, Pet[] cast) : Director(world)
 {
     public Pet[] Cast => cast;
     /// <summary>It involves more than one screen.</summary>
